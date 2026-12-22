@@ -272,7 +272,7 @@ kbd{font:11px/16px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted
 .src-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 8px 6px 14px;min-height:44px;border-bottom:1px solid var(--line)}
 .crumbp{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;font-size:13px;line-height:20px;min-width:0;margin:0}
 .crumbp a{color:var(--muted);text-decoration:none;padding:2px 4px;border-radius:5px;overflow-wrap:anywhere}
-.crumbp a:hover{color:var(--text);background:var(--line)}
+@media (hover:hover){.crumbp a:hover{color:var(--text);background:var(--line)}}
 .crumbp a[aria-current]{color:var(--text);font-weight:500}
 .crumbp .sep{font-style:normal;color:var(--muted);opacity:.5}
 .src-find{flex:none;width:160px;height:30px;box-sizing:border-box;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:0 10px;font:inherit;font-size:12px;line-height:20px;outline:0;transition:border-color .15s,box-shadow .15s}
@@ -280,7 +280,7 @@ kbd{font:11px/16px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted
 .src-find:focus{border-color:var(--muted);box-shadow:0 0 0 3px color-mix(in srgb,var(--text) 8%,transparent)}
 .fr{display:flex;align-items:center;gap:10px;height:40px;padding:0 14px;color:inherit;text-decoration:none;font-size:13px;line-height:20px;transition:background-color .12s}
 .fr+.fr{box-shadow:inset 0 1px var(--line)}
-.fr:hover{background:color-mix(in srgb,var(--text) 5%,transparent)}
+@media (hover:hover){.fr:hover{background:color-mix(in srgb,var(--text) 5%,transparent)}}
 .fr.on{background:color-mix(in srgb,var(--l4) 12%,transparent);box-shadow:inset 2px 0 var(--l4)}
 .fr+.fr.on{box-shadow:inset 2px 0 var(--l4),inset 0 1px var(--line)}
 .fr .fi{flex:none;display:grid;place-items:center;width:16px;height:16px;color:var(--muted)}
@@ -312,7 +312,7 @@ kbd{font:11px/16px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted
 .code{max-height:min(72vh,760px);overflow:auto;overscroll-behavior:contain;padding:8px 0;font:12.5px/20px ui-monospace,SFMono-Regular,Menlo,Consolas,"Noto Sans Mono CJK JP",monospace;outline:0}
 .code:focus-visible{box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--text) 35%,transparent)}
 .code .l{display:flex;min-width:max-content;background:var(--panel)}
-.code .l:hover{background:color-mix(in srgb,var(--text) 4%,var(--panel))}
+@media (hover:hover){.code .l:hover{background:color-mix(in srgb,var(--text) 4%,var(--panel))}}
 .code .l.sel{background:color-mix(in srgb,var(--l4) 14%,var(--panel))}
 .code .n{position:sticky;left:0;z-index:1;flex:none;box-sizing:border-box;min-width:56px;padding:0 14px 0 10px;text-align:right;color:var(--muted);opacity:.75;font-variant-numeric:tabular-nums;user-select:none;cursor:pointer;background:inherit;transition:color .12s}
 .code .n::before{content:attr(data-n)}
@@ -351,7 +351,7 @@ a.chip:hover{border-color:var(--muted)}a.chip:active{transform:scale(.96)}
 .sb-more .more:hover{border-color:var(--muted)}.sb-more .more:active{transform:scale(.96)}
 .ir{display:flex;align-items:flex-start;gap:12px;padding:12px 14px;color:inherit;text-decoration:none;transition:background-color .12s}
 .ir+.ir{box-shadow:inset 0 1px var(--line)}
-.ir:hover{background:color-mix(in srgb,var(--text) 5%,transparent)}
+@media (hover:hover){.ir:hover{background:color-mix(in srgb,var(--text) 5%,transparent)}}
 .ir:hover .it{text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--text) 40%,transparent)}
 .ib{flex:1;min-width:0}
 .it{font-size:14px;line-height:20px;font-weight:500;overflow-wrap:anywhere;text-wrap:pretty}
@@ -368,7 +368,7 @@ a.chip:hover{border-color:var(--muted)}a.chip:active{transform:scale(.96)}
 :root[data-theme="light"] .fa,:root[data-theme="light"] .sg img{outline-color:rgba(0,0,0,.1)}
 .sb-list.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:2px;padding:6px}
 .sg{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;color:inherit;text-decoration:none;transition:background-color .12s}
-.sg:hover{background:color-mix(in srgb,var(--text) 6%,transparent)}
+@media (hover:hover){.sg:hover{background:color-mix(in srgb,var(--text) 6%,transparent)}}
 .sg img{flex:none;width:36px;height:36px;border-radius:50%;outline:1px solid rgba(255,255,255,.1);outline-offset:-1px}
 .sgt{display:flex;flex-direction:column;min-width:0;font-size:12px;line-height:18px;color:var(--muted)}
 .sgt b{font-size:13px;line-height:18px;font-weight:500;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -480,8 +480,6 @@ a.th-par:hover{text-decoration:underline}
 .fx2 .profile img{transition:transform .3s cubic-bezier(.3,1.4,.5,1),box-shadow .3s}
 .fx2 .profile img:hover{transform:scale(1.05);box-shadow:0 0 0 3px var(--bg),0 0 18px 2px rgba(110,130,255,.35)}
 .fx2 .kbtn,.fx2 .theme,.fx2 .totop{translate:var(--mx2,0) var(--my2,0);transition:translate .2s cubic-bezier(.2,0,0,1),background-color .15s,border-color .15s,opacity .2s,transform .4s}
-.fx2 .rip{position:absolute;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:currentColor;opacity:.22;pointer-events:none;animation:rip .6s cubic-bezier(.2,0,0,1) forwards}
-@keyframes rip{to{transform:scale(16);opacity:0}}
 .fx2 #cells>*{transition:transform .15s cubic-bezier(.3,1.5,.5,1)}
 .fx2 #cells>*:hover{transform:scale(1.4);position:relative;z-index:2}
 .fx2 .hero{animation:heroIn .5s cubic-bezier(.2,0,0,1) var(--hd,0ms) both}

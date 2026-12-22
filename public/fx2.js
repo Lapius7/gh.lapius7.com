@@ -1,4 +1,4 @@
-// fx2.js — light polish layer: hero entrance, magnetic buttons, press ripple. CSS in style.css ("fx2").
+// fx2.js — light polish layer: hero entrance, magnetic buttons. CSS in style.css ("fx2").
 // No continuous animation, no blur/blend filters, no per-move DOM scans. Skipped for reduced motion.
 (() => {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -69,16 +69,4 @@
       ev = e; if (!raf) raf = requestAnimationFrame(apply);
     }, { passive: true });
   }
-
-  // press ripple
-  addEventListener('pointerdown', (e) => {
-    const b = e.target.closest && e.target.closest('button,.tabs a,.rtabs a,.kbtn');
-    if (!b || b.closest('#cmdk')) return;
-    const r = b.getBoundingClientRect(), s = document.createElement('span');
-    s.className = 'rip';
-    s.style.cssText = `left:${e.clientX - r.left}px;top:${e.clientY - r.top}px`;
-    if (getComputedStyle(b).position === 'static') b.style.position = 'relative';
-    b.style.overflow = b.style.overflow || 'hidden';
-    b.append(s); setTimeout(() => s.remove(), 600);
-  }, { passive: true });
 })();
