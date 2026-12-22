@@ -165,9 +165,9 @@ async function buildStats(period) {
     login: GH_USER,
     cf: iso(r.cf), ct: iso(r.ct), pf: iso(r.pf), pt: iso(r.pt), yf: iso(yf), yt: iso(now),
     mCur: merged(r.cf, now), mPrev: merged(r.pf, r.pt),
-    qOpenPr: `author:${GH_USER} is:pr is:open sort:updated-desc`,
-    qReview: `review-requested:${GH_USER} is:pr is:open sort:updated-desc`,
-    qIssue: `assignee:${GH_USER} is:issue is:open sort:updated-desc`,
+    qOpenPr: `author:${GH_USER} is:pr is:open is:public sort:updated-desc`,
+    qReview: `review-requested:${GH_USER} is:pr is:open is:public sort:updated-desc`,
+    qIssue: `assignee:${GH_USER} is:issue is:open is:public sort:updated-desc`,
   });
   const u = data.user;
   const days = toDays(u.year.contributionCalendar);
@@ -328,7 +328,7 @@ async function buildOrg(login) {
     openIssues: search(query:$is, type:ISSUE, first:100){ issueCount nodes { ... on PullRequest { title url createdAt repository { nameWithOwner } } ... on Issue { title url createdAt repository { nameWithOwner } } } }
   }
   fragment R on Repository { name description url stargazerCount forkCount primaryLanguage { name color } }`,
-    { o: login, pr: `org:${login} is:pr is:open`, is: `org:${login} is:issue is:open` });
+    { o: login, pr: `org:${login} is:pr is:open is:public`, is: `org:${login} is:issue is:open is:public` });
   const o = d.organization;
   const repos = o.repositories.nodes;
   const langs = {};
