@@ -8,7 +8,7 @@ const repoAttr = (url, orgs = []) => {
   const m = /^https:\/\/github\.com\/([\w-]+)\/([\w.-]+)(\/(?:pull|issues)\/\d+|\/commit\/[0-9a-f]{7,40})?\/?(?:#[\w-]*)?$/.exec(url || '');
   const owner = m && m[1].toLowerCase(), sub = (m && m[3]) || '';
   if (m && owner === 'lapius7') return `href="/repos/${esc(m[2] + sub)}"`;
-  if (m && orgs.some((o) => o.login.toLowerCase() === owner)) return `href="/org-repos/${esc(`${m[1]}/${m[2]}${sub}`)}"`;
+  if (m && orgs.some((o) => o.login.toLowerCase() === owner)) return `href="/org/${esc(`${m[1]}/repos/${m[2]}${sub}`)}"`;
   if (m) return `href="/other-repos/${esc(`${m[1]}/${m[2]}${sub}`)}"`;
   return `href="${esc(url || '#')}" target="_blank" rel="noopener"`;
 };

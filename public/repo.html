@@ -57,7 +57,7 @@
   </div>
   <div class="err" id="err" hidden>Repository not found</div>
 </main>
-<script src="/common.js?v=20261223f"></script>
+<script src="/common.js?v=20261223i"></script>
 <script type="text/page">
 (async () => {
   // Why a repository owned by someone else is on this site: one row per kind of involvement.
@@ -67,7 +67,7 @@
     const links = (list) => list.slice(0, MAX).map((x) => `<a href="${d.base}/${x.pr ? 'pull' : 'issues'}/${x.n}">#${x.n} <i>${esc(x.state)}</i></a>`).join('') +
       (list.length > MAX ? `${all}+${list.length - MAX} more ↗</a>` : '');
     const rows = [
-      v.member && ['Organization', `<a href="/${esc(v.member)}">${esc(v.user)} is a member of ${esc(v.member)}</a>`],
+      v.member && ['Organization', `<a href="/org/${esc(v.member)}">${esc(v.user)} is a member of ${esc(v.member)}</a>`],
       v.commits && ['Commits', `<span>${Number(v.commits).toLocaleString()} by ${esc(v.user)}</span>`],
       v.prs && ['Pull requests', links(v.prs)],
       v.issues && ['Issues', links(v.issues)],
@@ -78,7 +78,9 @@
     ].filter(Boolean);
     return rows.map(([k, h]) => `<dt>${k}</dt><dd>${h}</dd>`).join('');
   };
-  const p = location.pathname.replace(/^\/(?:org-|other-)?repos\//, '').split('/').filter(Boolean);
+  // An already-open tab with the previous router can land here on the old /org-repos/ address.
+  if (location.pathname.startsWith('/org-repos/')) history.replaceState(null, '', location.pathname.replace(/^\/org-repos\/([^/]+)\/([^/]+)/, '/org/$1/repos/$2') + location.search + location.hash);
+  const p = location.pathname.replace(/^\/org\/([^/]+)\/repos\//, '$1/').replace(/^\/(?:other-)?repos\//, '').split('/').filter(Boolean);
   try {
     const r = await fetch('/api/repo?name=' + encodeURIComponent(p.join('/')) + (location.pathname.startsWith('/repos/') ? '' : '&full=1'));
     if (!r.ok) throw 0;
@@ -130,16 +132,17 @@
     const SUBW = ['issue', 'issues', 'star', 'stars', 'stargazers', 'fork', 'forks', 'license', 'licence'];
     const lc = (x) => (x || '').toLowerCase();
     // path after /repos/ -> segments following the repo name (null when the URL is for another repo)
-    // /org-repos/ and /other-repos/ addresses carry the owner; /repos/ ones don't.
+    // /org/<owner>/repos/ and /other-repos/ addresses carry the owner; /repos/ ones don't.
     const FULL = !d.base.startsWith('/repos/');
     if (FULL) {
-      const back = document.querySelector('.back'), org = d.base.startsWith('/org-repos/');
-      back.href = org ? '/' + d.owner : '/contribution'; back.textContent = '← ' + (org ? d.owner : 'Contributions');
+      const back = document.querySelector('.back'), org = d.base.startsWith('/org/');
+      back.href = org ? '/org/' + d.owner : '/contribution'; back.textContent = '← ' + (org ? d.owner : 'Contributions');
     }
     if (d.involve) $('why').innerHTML = involvedRows(d);
     $('why').hidden = !d.involve;
     const restOf = (path) => {
-      const ps = path.split('/').filter(Boolean).slice(1).map((x) => { try { return decodeURIComponent(x); } catch { return x; } });
+      const seg = path.split('/').filter(Boolean);
+      const ps = (seg[0] !== 'org' ? seg.slice(1) : seg[2] === 'repos' ? [seg[1], ...seg.slice(3)] : []).map((x) => { try { return decodeURIComponent(x); } catch { return x; } });
       if (FULL) return lc(ps[0]) === lc(d.owner) && lc(ps[1]) === lc(d.name) ? ps.slice(2) : null;
       if (lc(ps[0]) === lc(d.name)) return ps.slice(1);
       return null;
@@ -398,7 +401,7 @@
   document.body.classList.remove('loading');
 })();
 </script>
-<script src="/router.js?v=20261223f"></script>
+<script src="/router.js?v=20261223i"></script>
 <script src="/fx.js?v=20261223a"></script>
 <script src="/fx2.js?v=20261223h"></script>
 </body>

@@ -64,7 +64,7 @@
   </section>
   <p class="foot2" id="foot"></p>
 </main>
-<script src="/common.js?v=20261223f"></script>
+<script src="/common.js?v=20261223i"></script>
 <script type="text/page">
 let repos = [];
 const stack = (parts) => { const t = parts.reduce((s,p) => s + p.v, 0) || 1;
@@ -76,7 +76,7 @@ function drawRepos(){
   const q = $('q').value.trim().toLowerCase();
   const list = repos.filter(r => !q || (r.name + ' ' + (r.description||'')).toLowerCase().includes(q));
   $('repocount').textContent = `${list.length} / ${repos.length}`;
-  $('repos').innerHTML = list.map(r => `<a class="repo" ${repoAttr(r.url, s.orgNames)}>
+  $('repos').innerHTML = list.map(r => `<a class="repo" ${repoAttr(r.url, S.orgNames)}>
     <div><div class="rn">${esc(r.name)}</div><div class="rd">${esc(r.description || '')}</div></div>
     <div class="rm">${r.primaryLanguage ? `<span class="dot" style="background:${esc(r.primaryLanguage.color||'#888')}"></span>${esc(r.primaryLanguage.name)}` : ''}${r.stargazerCount ? ` · ★ ${r.stargazerCount}` : ''}<br>${new Date(r.pushedAt).toLocaleDateString()}</div></a>`).join('')
     || '<div class="rd" style="padding:12px 0">No match</div>';
@@ -110,7 +110,7 @@ function render(s){
   $('link').href = o.url; $('link').textContent = '@' + o.login + (o.description ? ' · ' + o.description : '');
   document.title = `${o.name || o.login} · GitHub`;
   $('meta').innerHTML = [o.location, o.website && `<a href="${esc(o.website)}" target="_blank" rel="noopener">${esc(o.website.replace(/^https?:\/\//,''))}</a>`].filter(Boolean).map(x => `<span>${x.startsWith('<') ? x : esc(x)}</span>`).join('');
-  $('crumbs').innerHTML = [{ login: s.me.login, avatarUrl: s.me.avatarUrl, href: '/', org: false }, ...s.orgNames.map(n => ({ ...n, href: '/' + n.login, org: true }))]
+  $('crumbs').innerHTML = [{ login: s.me.login, avatarUrl: s.me.avatarUrl, href: '/', org: false }, ...s.orgNames.map(n => ({ ...n, href: '/org/' + n.login, org: true }))]
     .map(n => `<a class="ic ${n.org ? 'org' : ''} ${n.login.toLowerCase() === o.login.toLowerCase() ? 'on' : ''}" href="${esc(n.href)}" title="${esc(n.login)}" aria-label="${esc(n.login)}"><img src="${esc(n.avatarUrl)}" alt=""></a>`).join('');
   const t = s.totals;
   $('stats').innerHTML = stat('Repositories', t.repos) + stat('Stars', t.stars.toLocaleString()) + stat('Forks', t.forks.toLocaleString()) + stat('Members', o.members);
@@ -132,21 +132,23 @@ function render(s){
 }
 
 const PANES = ['overview', 'work', 'activity', 'repos'];
-const orgName = location.pathname.split('/')[1];
-const paneFromPath = () => { const p = location.pathname.split('/')[2]; return PANES.includes(p) ? p : 'overview'; };
+// An already-open tab with the previous router can land here on the old /<org> address.
+if (!location.pathname.startsWith('/org/')) history.replaceState(null, '', '/org' + location.pathname + location.search);
+const orgName = location.pathname.split('/')[2];
+const paneFromPath = () => { const p = location.pathname.split('/')[3]; return PANES.includes(p) ? p : 'overview'; };
 function showPane(p){
   document.querySelectorAll('#ptabs button').forEach(b => b.classList.toggle('on', b.dataset.p === p));
   document.querySelectorAll('.pane').forEach(el => { el.hidden = el.dataset.p !== p; });
 }
 $('ptabs').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
-  showPane(b.dataset.p); history.pushState(null, '', `/${orgName}/${b.dataset.p}`);
+  showPane(b.dataset.p); history.pushState(null, '', `/org/${orgName}/${b.dataset.p}`);
 });
 addEventListener('popstate', () => showPane(paneFromPath()));
 showPane(paneFromPath());
 $('q').oninput = drawRepos;
 (async () => {
-  const name = location.pathname.split('/')[1];
+  const name = orgName;
   try {
     const r = await fetch('/api/org?name=' + encodeURIComponent(name));
     if (!r.ok) throw 0;
@@ -156,11 +158,11 @@ $('q').oninput = drawRepos;
     (window.requestIdleCallback || setTimeout)(() => {
       ['/api/stats?period=week', ...(o.orgNames || []).filter((n) => n.login.toLowerCase() !== name.toLowerCase()).map((n) => '/api/org?name=' + encodeURIComponent(n.login))].forEach((u) => fetch(u).catch(() => {}));
     });
-  } catch { document.body.classList.remove('loading'); $('app').classList.remove('skeleton'); $('app').insertAdjacentHTML('afterbegin', '<div class="err">Failed to load organization.</div>'); }
+  } catch (e) { console.error(e); document.body.classList.remove('loading'); $('app').classList.remove('skeleton'); $('app').insertAdjacentHTML('afterbegin', '<div class="err">Failed to load organization.</div>'); }
 })();
-window.SPA_PAGE = { owns: (p) => p.split('/')[1] === orgName && /^\/[^/]+(\/(overview|work|activity|repos))?\/?$/.test(p), nav: (u) => { history.pushState(null, '', u); showPane(paneFromPath()); } };
+window.SPA_PAGE = { owns: (p) => p.split('/')[2] === orgName && /^\/org\/[^/]+(\/(overview|work|activity|repos))?\/?$/.test(p), nav: (u) => { history.pushState(null, '', u); showPane(paneFromPath()); } };
 </script>
-<script src="/router.js?v=20261223f"></script>
+<script src="/router.js?v=20261223i"></script>
 <script src="/fx.js?v=20261223a"></script>
 <script src="/fx2.js?v=20261223h"></script>
 </body>

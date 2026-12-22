@@ -108,7 +108,7 @@
   <p class="foot2" id="foot"></p>
 </main>
 
-<script src="/common.js?v=20261223f"></script>
+<script src="/common.js?v=20261223i"></script>
 <script type="text/page">
 let repos = [];
 
@@ -231,7 +231,7 @@ function render(s){
   $('name').textContent = s.user.name || s.user.login;
   $('link').href = s.user.url; $('link').textContent = '@' + s.user.login;
   $('meta').innerHTML = [['followers', s.user.followers], ['following', s.user.following], ['stars', s.user.stars], ['gists', s.user.gists]].map(([k, v]) => `<a href="/${k}"><b>${v}</b> ${k}</a>`).join('') + '<a href="/contribution">contributions to others</a>';
-  $('crumbs').innerHTML = [{ login: s.user.login, avatarUrl: s.user.avatar, href: '/', org: false, on: true }, ...s.user.orgs.map(n => ({ ...n, href: '/' + n.login, org: true }))]
+  $('crumbs').innerHTML = [{ login: s.user.login, avatarUrl: s.user.avatar, href: '/', org: false, on: true }, ...s.user.orgs.map(n => ({ ...n, href: '/org/' + n.login, org: true }))]
     .map(n => `<a class="ic ${n.org ? 'org' : ''} ${n.on ? 'on' : ''}" href="${esc(n.href)}" title="${esc(n.login)}" aria-label="${esc(n.login)}"><img src="${esc(n.avatarUrl)}" alt=""></a>`).join('');
   document.title = `${s.user.name || s.user.login} · GitHub`;
 
@@ -339,7 +339,7 @@ loadBins();
 load();
 window.SPA_PAGE = { owns: (p) => /^\/(overview|work|activity|repos|gists|sourcebin)?\/?$/.test(p), nav: (u) => { history.pushState(null, '', u); showPane(paneFromPath()); } };
 </script>
-<script src="/router.js?v=20261223f"></script>
+<script src="/router.js?v=20261223i"></script>
 <script src="/fx.js?v=20261223a"></script>
 <script src="/fx2.js?v=20261223h"></script>
 </body>

@@ -5,10 +5,10 @@
   const kindOf = (p) => {
     if (p === '/' || new RegExp('^/' + PANE + '/?$').test(p)) return 'index';
     if (/^\/contribution\/?$/.test(p)) return 'contrib';
-    if (/^\/(?:org-|other-)?repos\/[^/]+/.test(p)) return 'repo';
+    if (/^\/(?:(?:other-)?repos|org\/[^/]+\/repos)\/[^/]+/.test(p)) return 'repo';
     if (/^\/gists\/[0-9a-fA-F]+\/?$/.test(p)) return 'gist';
     if (/^\/(followers|following|stars)\/?$/.test(p)) return 'list';
-    if (new RegExp('^/[A-Za-z0-9-]+(?:/' + PANE + ')?/?$').test(p)) return 'org';
+    if (new RegExp('^/org/[A-Za-z0-9-]+(?:/' + PANE + ')?/?$').test(p)) return 'org';
     return '';
   };
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;

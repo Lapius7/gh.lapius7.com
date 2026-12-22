@@ -375,7 +375,10 @@ async function ghHtml(p) {
 const isOwn = (owner) => owner.toLowerCase() === GH_USER.toLowerCase();
 // orgList is filled by getOrgNames(), which every path to a repository owned by someone else calls first.
 const repoBase = (owner, name) => (isOwn(owner) ? `/repos/${name}`
-  : `/${orgList.v.some((o) => o.login.toLowerCase() === owner.toLowerCase()) ? 'org' : 'other'}-repos/${owner}/${name}`);
+  : orgList.v.some((o) => o.login.toLowerCase() === owner.toLowerCase()) ? `/org/${owner}/repos/${name}` : `/other-repos/${owner}/${name}`);
+// Organization repositories lived under /org-repos/ before everything about an organization moved under /org/.
+const fromOld = (p) => p.replace(/^\/org-repos\/([^/]+)\/([^/]+)/, '/org/$1/repos/$2');
+const ORG_REPO = /^\/org\/([^/]+)\/repos\/([^/]+(?:\/.*)?)$/;
 function fixReadme(h, owner, name, br) {
   const raw = `https://raw.githubusercontent.com/${owner}/${name}/${br}/`, web = `https://github.com/${owner}/${name}/blob/${br}/`;
   const abs = (u, base) => /^(?:[a-z][a-z0-9+.-]*:|\/\/|#|\/)/i.test(u) ? (u.startsWith('/') && !u.startsWith('//') ? 'https://github.com' + u : u) : base + u.replace(/^\.\//, '');
@@ -438,7 +441,7 @@ function fixThread(h, owner, name, base) {
 const ghUser = (u) => ({ login: (u && u.login) || 'ghost', avatar: (u && u.avatar_url) || '', url: (u && u.html_url) || '' });
 const siteBase = (owner, name) => repoBase(owner, name);
 const mapFiles = (l) => (l || []).map((f) => ({ name: f.filename, prev: f.previous_filename || '', status: f.status, add: f.additions || 0, del: f.deletions || 0, patch: f.patch || '', blob: f.blob_url || '' }));
-const getThread = (owner, name, n) => cached(`thread:${owner}/${name}#${n}`.toLowerCase(), 2 * 60 * 1000, async () => {
+const getThread = (owner, name, n) => cached(`thread2:${owner}/${name}#${n}`.toLowerCase(), 2 * 60 * 1000, async () => {
   const b = `/repos/${owner}/${name}`, H = 'application/vnd.github.html+json', base = siteBase(owner, name);
   const fx = (h) => fixThread(h, owner, name, base);
   const i = await rest(`${b}/issues/${n}`, H);
@@ -519,7 +522,7 @@ async function involvement(owner, name) {
   const hit = (await getInvolved().catch(() => ({})))[`${owner}/${name}`.toLowerCase()];
   return { ...hit, user: GH_USER, member: await findOrg(owner) };
 }
-// Resolve "<name>[/<ref>/<path…>|/<sub>]" (/repos/) or "<owner>/<name>[…]" (/org-repos/, /other-repos/) into the repo page
+// Resolve "<name>[/<ref>/<path…>|/<sub>]" (/repos/) or "<owner>/<name>[…]" (/org/<owner>/repos/, /other-repos/) into the repo page
 // data and what part of it is shown. wantTitle fetches the issue/PR/commit title.
 async function resolveRepo(pathStr, wantTitle, prefix) {
   const parts = pathStr.split('/').filter(Boolean).map((x) => { try { return decodeURIComponent(x); } catch { return x; } });
@@ -557,13 +560,15 @@ async function cardFor(p) {
     const { items } = await getContrib();
     return { top: GH_USER, title: 'Contributions', desc: items.slice(0, 3).map((r) => r.repo).join(', '), stats: [[fmtC(items.length), 'REPOS'], [fmtC(items.reduce((s, r) => s + r.commits, 0)), 'COMMITS']], meta: [] };
   }
-  const m = p.match(/^\/(repos|org-repos|other-repos)\/(.+)$/);
+  p = fromOld(p);
+  const orgRepo = ORG_REPO.exec(p);
+  const m = orgRepo ? [p, 'org', `${orgRepo[1]}/${orgRepo[2]}`] : p.match(/^\/(repos|other-repos)\/(.+)$/);
   if (!m && /^\/(followers|following|stars)$/.test(p)) {
     const u = (await getStats('week')).user, kind = p.slice(1);
     return { top: u.login, title: LIST_KINDS[kind], desc: u.bio, stats: [[fmtC(u.followers), 'FOLLOWERS'], [fmtC(u.following), 'FOLLOWING'], [fmtC(u.stars), 'STARS'], [fmtC(u.gists), 'GISTS']], meta: [] };
   }
   if (!m) {
-    const org = p.match(/^\/([A-Za-z0-9-]+)$/);
+    const org = p.match(/^(?:\/org)?\/([A-Za-z0-9-]+)$/);
     if (!org || org[1].toLowerCase() === GH_USER.toLowerCase() || !(await getOrgNames()).some((n) => n.login.toLowerCase() === org[1].toLowerCase())) return null;
     const d = await getOrg(org[1]);
     return { top: `GITHUB ORGANIZATION / ${d.org.login}`, title: d.org.name || d.org.login, desc: d.org.description,
@@ -793,7 +798,10 @@ http.createServer(async (req, res) => {
       return res.end(body);
     } catch (e) { res.writeHead(404); return res.end(); }
   }
-  const page = url.pathname.match(/^\/(repos|org-repos|other-repos)\/([^/]+(?:\/.*)?)$/);
+  const moved = fromOld(url.pathname);
+  if (moved !== url.pathname) { res.writeHead(301, { Location: moved + url.search }); return res.end(); }
+  const orgRepo = ORG_REPO.exec(url.pathname);
+  const page = orgRepo ? [url.pathname, 'org', `${orgRepo[1]}/${orgRepo[2]}`] : url.pathname.match(/^\/(repos|other-repos)\/([^/]+(?:\/.*)?)$/);
   if (url.pathname === '/api/repo' || page) {
     try {
       const api = url.pathname === '/api/repo';
@@ -869,13 +877,17 @@ http.createServer(async (req, res) => {
       res.end(err ? undefined : withTitle(buf.toString(), LIST_KINDS[lk[1]]).replace(/__KIND__/g, lk[1]).replace(/__OGIMG__/g, escHtml(`https://gh.lapius7.com/og/${lk[1]}.png?v=${OG_V}`)).replace(/__OGNAME__/g, escHtml(LIST_KINDS[lk[1]])));
     });
   }
-  const seg = url.pathname.match(/^\/([A-Za-z0-9-]+)(?:\/(?:overview|work|activity|repos))?\/?$/);
-  if (seg && !fs.existsSync(path.join(PUBLIC, seg[1]))) {
+  const seg = url.pathname.match(/^\/org\/([A-Za-z0-9-]+)(?:\/(?:overview|work|activity|repos))?\/?$/);
+  // /<org>[/<tab>] is the previous address of an organization page.
+  const old = url.pathname.match(/^\/([A-Za-z0-9-]+)(?:\/(?:overview|work|activity|repos))?\/?$/);
+  const orgSeg = seg ? seg[1] : old && !fs.existsSync(path.join(PUBLIC, old[1])) ? old[1] : '';
+  if (orgSeg) {
     try {
-      if ((await getOrgNames()).some((n) => n.login.toLowerCase() === seg[1].toLowerCase())) {
-        let name = seg[1];
-        try { const o = (await getOrg(seg[1])).org; name = o.name || o.login; } catch (e) { console.error(e.message); }
-        return fs.readFile(path.join(PUBLIC, 'org.html'), (err, buf) => { res.writeHead(err ? 500 : 200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' }); res.end(err ? undefined : withTitle(buf.toString(), name).replace(/__OGIMG__/g, escHtml(`https://gh.lapius7.com/og/${seg[1]}.png?v=${OG_V}`)).replace(/__OGNAME__/g, escHtml(name))); });
+      if ((await getOrgNames()).some((n) => n.login.toLowerCase() === orgSeg.toLowerCase())) {
+        if (!seg) { res.writeHead(301, { Location: `/org${url.pathname}${url.search}` }); return res.end(); }
+        let name = orgSeg;
+        try { const o = (await getOrg(orgSeg)).org; name = o.name || o.login; } catch (e) { console.error(e.message); }
+        return fs.readFile(path.join(PUBLIC, 'org.html'), (err, buf) => { res.writeHead(err ? 500 : 200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' }); res.end(err ? undefined : withTitle(buf.toString(), name).replace(/__OGIMG__/g, escHtml(`https://gh.lapius7.com/og/org/${orgSeg}.png?v=${OG_V}`)).replace(/__OGNAME__/g, escHtml(name))); });
       }
     } catch (e) { console.error(e.message); }
   }
