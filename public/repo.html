@@ -20,7 +20,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#141414">
 <link rel="stylesheet" href="/fonts/fonts.css?v=20261223">
-<link rel="stylesheet" href="/style.css?v=20261223n">
+<link rel="stylesheet" href="/style.css?v=20261223o">
 </head>
 <body class="loading">
 <div class="banner"><canvas id="bn"></canvas></div>
@@ -57,7 +57,7 @@
   </div>
   <div class="err" id="err" hidden>Repository not found</div>
 </main>
-<script src="/common.js?v=20261223n"></script>
+<script src="/common.js?v=20261223o"></script>
 <script type="text/page">
 (async () => {
   // Why a repository owned by someone else is on this site: one row per kind of involvement.
@@ -385,7 +385,7 @@
           v.el.innerHTML = `<div class="th-top"><h2 class="th-title">${esc(t.title)} <span class="th-num">#${t.n}</span></h2><div class="th-sub"><span class="th-st ${sc}">${sl}</span><span>${pr && t.merged ? `<b>${esc((t.mergedBy || t.author).login)}</b> merged ${ago(t.mergedAt)}` : `<b>${esc(t.author.login)}</b> opened ${ago(t.at)}`}${pr ? ` · <code>${esc(t.info.head)}</code> → <code>${esc(t.info.base)}</code>` : ''}</span><a class="th-gh" href="${esc(t.url)}" target="_blank" rel="noopener">GitHub ↗</a></div></div>` + (pr ? `<nav class="th-tabs" aria-label="Pull request"><a href="${root}" data-part="">Conversation<span class="pill">${n_(t.commentsCount)}</span></a><a href="${root}/commits" data-part="commits">Commits<span class="pill">${t.info.commits}</span></a><a href="${root}/files" data-part="files">Files changed<span class="pill">${t.info.files}</span></a></nav>` : '') + '<div class="th-part"></div>';
           v.show(want);
         } catch (e) {
-          v.bad = true; title(pg.key, '#' + pg.n);
+          v.bad = true;
           fail(v.el, e === 404 ? 'Not found' : 'Failed to load', run);
         }
       };
@@ -401,11 +401,11 @@
           v.title = `${head} (${c.sha.slice(0, 7)})`;
           title(pg.key, v.title);
         } catch (e) {
-          v.bad = true; title(pg.key, pg.sha.slice(0, 7));
+          v.bad = true;
           fail(v.el, e === 404 ? 'Commit not found' : 'Failed to load', run);
         }
       };
-      v.show = () => title(pg.key, v.title);
+      v.show = () => { if (v.title) title(pg.key, v.title); };
       run();
     };
     const openIssues = (v) => {
@@ -464,8 +464,8 @@
       if (v.show) v.show(pg.part);
     };
 
-    $('rtabs').innerHTML = [['', 'Code', ''], ['issues', 'Issues', d.issues], ['stars', 'Stars', d.stars], ['forks', 'Forks', d.forks], ['license', 'License', '']]
-      .map(([k, l, c]) => `<a href="${base}${k ? '/' + k : ''}" data-k="${k}">${l}${c !== '' ? `<span class="pill">${n(c)}</span>` : ''}</a>`).join('');
+    $('rtabs').insertAdjacentHTML('afterbegin', [['', 'Code', ''], ['issues', 'Issues', d.issues], ['stars', 'Stars', d.stars], ['forks', 'Forks', d.forks], ['license', 'License', '']]
+      .map(([k, l, c]) => `<a href="${base}${k ? '/' + k : ''}" data-k="${k}">${l}${c !== '' ? `<span class="pill">${n(c)}</span>` : ''}</a>`).join(''));
     const setTab = (tab) => $('rtabs').querySelectorAll('a').forEach((a) => {
       const on = a.dataset.k === tab;
       a.classList.toggle('on', on);
@@ -518,8 +518,8 @@
   document.body.classList.remove('loading');
 })();
 </script>
-<script src="/router.js?v=20261223n"></script>
-<script src="/fx.js?v=20261223n"></script>
+<script src="/router.js?v=20261223o"></script>
+<script src="/fx.js?v=20261223o"></script>
 <script src="/fx2.js?v=20261223h"></script>
 </body>
 </html>
