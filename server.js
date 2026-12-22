@@ -647,7 +647,7 @@ const withTitle = (html, name) => {
   const t = escHtml(`${name} · GitHub`);
   return html.replace(/<title>[^<]*<\/title>/, `<title>${t}</title>`).replace(/(<meta property="og:title" content=")[^"]*"/, `$1${t}"`);
 };
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json' };
 
 http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');

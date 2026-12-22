@@ -526,3 +526,10 @@ a.th-par:hover{text-decoration:underline}
 .ct-n{flex:none;display:flex;flex-direction:column;align-items:flex-end;min-width:56px}
 .ct-n b{font-size:20px;line-height:24px;font-weight:500;font-variant-numeric:tabular-nums}
 .ct-n span{color:var(--muted);font-size:11px;line-height:16px}
+
+/* app-like: chrome is not selectable or draggable; content stays selectable */
+html{overscroll-behavior-y:none}
+body{-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+input,textarea,pre,code,.md,.code,.df,.gview,.lic,.th-msg,.th-title,.th-sha,.err{-webkit-user-select:text;user-select:text}
+a,img,svg{-webkit-user-drag:none}
+img{-webkit-touch-callout:none}

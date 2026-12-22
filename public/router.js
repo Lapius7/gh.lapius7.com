@@ -51,7 +51,7 @@
 
   const syncHead = (doc) => {
     document.title = doc.title;
-    doc.head.querySelectorAll('meta[name],meta[property]').forEach((m) => {
+    doc.head.querySelectorAll('meta[name]:not([name="theme-color"]),meta[property]').forEach((m) => {
       const key = m.hasAttribute('name') ? 'name' : 'property', val = m.getAttribute(key);
       let cur = [...document.head.querySelectorAll('meta')].find((x) => x.getAttribute(key) === val);
       if (!cur) { cur = document.createElement('meta'); cur.setAttribute(key, val); document.head.append(cur); }

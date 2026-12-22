@@ -8,4 +8,6 @@ A dependency-free Node.js server serves static pages and a cached JSON API built
 
 [/contribution](https://gh.lapius7.com/contribution) lists public repositories owned by others whose default branch contains my commits.
 
+Repositories I am involved in open inside the site, under `/org-repos/{org}/{repo}` for my organizations and `/other-repos/{owner}/{repo}` for everything else, with the reason each one is listed. The site can also be added to a home screen as an app.
+
 The profile page also has a SourceBin tab listing the public bins shared on [bin.lapius7.com](https://bin.lapius7.com).

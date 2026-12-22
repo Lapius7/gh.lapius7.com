@@ -13,7 +13,10 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="__OGIMG__">
 <link rel="icon" href="/favicon.svg">
-<link rel="stylesheet" href="/style.css?v=20261223c">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#141414">
+<link rel="stylesheet" href="/style.css?v=20261223f">
 <style>
 .profile img.sq{border-radius:14px}
 .stats.s2{margin-top:0}
@@ -61,7 +64,7 @@
   </section>
   <p class="foot2" id="foot"></p>
 </main>
-<script src="/common.js?v=20261223e"></script>
+<script src="/common.js?v=20261223f"></script>
 <script type="text/page">
 let repos = [];
 const stack = (parts) => { const t = parts.reduce((s,p) => s + p.v, 0) || 1;
@@ -157,7 +160,7 @@ $('q').oninput = drawRepos;
 })();
 window.SPA_PAGE = { owns: (p) => p.split('/')[1] === orgName && /^\/[^/]+(\/(overview|work|activity|repos))?\/?$/.test(p), nav: (u) => { history.pushState(null, '', u); showPane(paneFromPath()); } };
 </script>
-<script src="/router.js?v=20261223e"></script>
+<script src="/router.js?v=20261223f"></script>
 <script src="/fx.js?v=20261223a"></script>
 <script src="/fx2.js?v=20261121e"></script>
 </body>

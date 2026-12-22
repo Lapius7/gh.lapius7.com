@@ -175,13 +175,15 @@ const banner = (() => {
 
 const ago = (iso) => { const m = (Date.now() - new Date(iso)) / 6e4; return m < 60 ? `${Math.max(1,Math.round(m))}m ago` : m < 1440 ? `${Math.round(m/60)}h ago` : `${Math.round(m/1440)}d ago`; };
 
+// keep the browser / installed-app title bar in step with the theme
+const chrome = () => { const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(); };
 $('theme').onclick = (e) => {
   const root = document.documentElement, btn = $('theme');
   const next = root.dataset.theme === 'light' ? 'dark' : 'light';
   const apply = () => {
     root.dataset.theme = next; root.style.colorScheme = next;
     try { localStorage.setItem('theme', next); } catch {}
-    banner();
+    banner(); chrome();
   };
   btn.classList.toggle('spin');
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -195,4 +197,4 @@ $('theme').onclick = (e) => {
       { duration: 650, easing: 'ease-in-out', pseudoElement: '::view-transition-new(root)' }));
 };
 try { const t = localStorage.getItem('theme'); if (t) { document.documentElement.dataset.theme = t; document.documentElement.style.colorScheme = t; } } catch {}
-banner();
+chrome(); banner();
