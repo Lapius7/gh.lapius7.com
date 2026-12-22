@@ -16,7 +16,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="https://gh.lapius7.com/og.png">
 <link rel="icon" href="/favicon.svg">
-<link rel="stylesheet" href="/style.css?v=20261223a">
+<link rel="stylesheet" href="/style.css?v=20261223b">
 </head>
 <body class="loading">
 <div class="banner"><canvas id="bn"></canvas></div>
@@ -105,7 +105,7 @@
   <p class="foot2" id="foot"></p>
 </main>
 
-<script src="/common.js?v=20261012d"></script>
+<script src="/common.js?v=20261223b"></script>
 <script type="text/page">
 let repos = [];
 
@@ -263,7 +263,7 @@ function render(s){
   $('langstack').innerHTML = ls; $('langkey').innerHTML = lk;
 
   $('pinnedblk').hidden = !s.pinned.length;
-  $('pinned').innerHTML = s.pinned.map(r => `<a class="card" href="${esc(r.url)}" target="_blank" rel="noopener"><div class="rn">${esc(r.name)}</div><div class="rd">${esc(r.description || '')}</div><div class="rd" style="margin-top:8px">${r.primaryLanguage ? `<span class="dot" style="background:${esc(r.primaryLanguage.color||'#888')}"></span>${esc(r.primaryLanguage.name)} · ` : ''}★ ${r.stargazerCount} · ⑂ ${r.forkCount}</div></a>`).join('');
+  $('pinned').innerHTML = s.pinned.map(r => `<a class="card" ${repoAttr(r.url, s.user.orgs)}><div class="rn">${esc(r.name)}</div><div class="rd">${esc(r.description || '')}</div><div class="rd" style="margin-top:8px">${r.primaryLanguage ? `<span class="dot" style="background:${esc(r.primaryLanguage.color||'#888')}"></span>${esc(r.primaryLanguage.name)} · ` : ''}★ ${r.stargazerCount} · ⑂ ${r.forkCount}</div></a>`).join('');
 
   if (!s.gists.length) $('gists').innerHTML = '<div class="src-empty">No public gists</div>'; else 
   $('gists').innerHTML = s.gists.map(g => { const f = g.files[0] || {}; const more = g.files.length > 1 ? ` <span class="pill">+${g.files.length - 1}</span>` : '';
@@ -271,7 +271,7 @@ function render(s){
     <div class="rm">${f.lang ? `<span class="dot" style="background:${esc(f.color || '#888')}"></span>${esc(f.lang)}` : ''}${g.stars ? ` · ★ ${g.stars}` : ''}<br>${new Date(g.pushedAt).toLocaleDateString()}</div></a>`; }).join('');
 
   drawOpen(document.querySelector('#tabs button.on')?.dataset.k || 'prs');
-  $('events').innerHTML = s.events.map(e => `<a class="item" href="${esc(e.url || '#')}" target="_blank" rel="noopener"><div><div class="t">${esc(e.text)}</div>${e.detail ? `<div class="s">${esc(e.detail)}</div>` : ''}</div><div class="r">${ago(e.at)}</div></a>`).join('') || '<div class="empty">No recent public activity</div>';
+  $('events').innerHTML = s.events.map(e => `<a class="item" ${repoAttr(e.url, s.user.orgs)}><div><div class="t">${esc(e.text)}</div>${e.detail ? `<div class="s">${esc(e.detail)}</div>` : ''}</div><div class="r">${ago(e.at)}</div></a>`).join('') || '<div class="empty">No recent public activity</div>';
   $('runs').innerHTML = s.runs.map(r => { const st = r.status !== 'completed' ? ['run','● running'] : r.conclusion === 'success' ? ['ok','✓ success'] : ['bad','✕ ' + (r.conclusion || 'failed')];
     return `<a class="item" href="${esc(r.url)}" target="_blank" rel="noopener"><div><div class="t">${esc(r.name)}</div><div class="s">${esc(r.repo)}</div></div><div class="r ${st[0]}">${st[1]} · ${ago(r.at)}</div></a>`; }).join('') || '<div class="empty">No workflow runs</div>';
 

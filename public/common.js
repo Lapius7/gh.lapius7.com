@@ -2,6 +2,13 @@ document.querySelectorAll('.wave').forEach((w) => {
   w.innerHTML = Array.from({ length: 70 }, (_, k) => `<i style="animation-delay:${(k % 14) * 70 + Math.floor(k / 14) * 40}ms"></i>`).join('');
 });
 const $ = (id) => document.getElementById(id);
+// Repo links: repositories of Lapius7 and its orgs open the in-site page, anything else goes to GitHub.
+const repoAttr = (url, orgs = []) => {
+  const m = /^https:\/\/github\.com\/([\w-]+)\/([\w.-]+)\/?$/.exec(url || ''), owner = m && m[1].toLowerCase();
+  if (m && owner === 'lapius7') return `href="/repos/${esc(m[2])}"`;
+  if (m && orgs.some((o) => o.login.toLowerCase() === owner)) return `href="/repos/${esc(m[1])}/${esc(m[2])}"`;
+  return `href="${esc(url || '#')}" target="_blank" rel="noopener"`;
+};
 const WD = ['Sundays','Mondays','Tuesdays','Wednesdays','Thursdays','Fridays','Saturdays'];
 const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));

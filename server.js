@@ -668,7 +668,7 @@ http.createServer(async (req, res) => {
     try {
       const v = await getContrib();
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=60, stale-while-revalidate=600' });
-      res.end(JSON.stringify(v));
+      res.end(JSON.stringify({ ...v, orgs: await getOrgNames() }));
     } catch (e) {
       console.error(e.message);
       res.writeHead(502, { 'Content-Type': 'application/json' });

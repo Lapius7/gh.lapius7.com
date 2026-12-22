@@ -258,7 +258,7 @@ kbd{font:11px/16px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted
 /* pixel-align: integer line-heights and fixed heights so glyphs sit on the pixel grid */
 .theme,.kbtn{box-sizing:border-box;height:28px;padding-top:0;padding-bottom:0;line-height:20px;display:inline-flex;align-items:center;justify-content:center}
 .tabs button{line-height:20px}
-.kbtn kbd{display:inline-flex;align-items:center;height:18px;line-height:1}
+.kbtn kbd{display:inline-flex;align-items:center;height:18px;line-height:16px;font-family:inherit}
 .theme{font-size:0;width:34px;padding:0}
 .theme::before{content:"";width:14px;height:14px;box-sizing:border-box;border-radius:50%;border:1.5px solid currentColor;background:linear-gradient(90deg,transparent 50%,currentColor 50%)}
 

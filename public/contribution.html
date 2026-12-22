@@ -14,7 +14,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="__OGIMG__">
 <link rel="icon" href="/favicon.svg">
-<link rel="stylesheet" href="/style.css?v=20261223a">
+<link rel="stylesheet" href="/style.css?v=20261223b">
 </head>
 <body class="loading">
 <div id="tip"></div>
@@ -30,11 +30,12 @@
   </section>
   <p class="foot2" id="foot"></p>
 </main>
-<script src="/common.js?v=20261012d"></script>
+<script src="/common.js?v=20261223b"></script>
 <script type="text/page">
 const n = (v) => Number(v || 0).toLocaleString('en-US');
 const plural = (v, one, many) => `${n(v)} ${v === 1 ? one : many}`;
-const row = (r) => `<a class="ir" href="${esc(r.url)}" target="_blank" rel="noopener"><img class="lav ct-av" src="${esc(r.avatar)}" alt="" width="36" height="36" loading="lazy"><div class="ib"><div class="it">${esc(r.repo)}</div>${r.description ? `<div class="is">${esc(r.description)}</div>` : ''}<div class="ct-meta">${r.lang ? `<span><i class="dot" style="background:${esc(r.lang.color || '#888')}"></i>${esc(r.lang.name)}</span>` : ''}${r.stars ? `<span>★ ${n(r.stars)}</span>` : ''}<span>Last commit ${esc(ago(r.lastAt))}</span></div></div><div class="ct-n"><b>${n(r.commits)}</b><span>${r.commits === 1 ? 'commit' : 'commits'}</span></div></a>`;
+let orgs = [];
+const row = (r) => `<a class="ir" ${repoAttr(r.url, orgs)}><img class="lav ct-av" src="${esc(r.avatar)}" alt="" width="36" height="36" loading="lazy"><div class="ib"><div class="it">${esc(r.repo)}</div>${r.description ? `<div class="is">${esc(r.description)}</div>` : ''}<div class="ct-meta">${r.lang ? `<span><i class="dot" style="background:${esc(r.lang.color || '#888')}"></i>${esc(r.lang.name)}</span>` : ''}${r.stars ? `<span>★ ${n(r.stars)}</span>` : ''}<span>Last commit ${esc(ago(r.lastAt))}</span></div></div><div class="ct-n"><b>${n(r.commits)}</b><span>${r.commits === 1 ? 'commit' : 'commits'}</span></div></a>`;
 const load = async () => {
   document.body.classList.add('loading');
   $('ctstate').innerHTML = '';
@@ -42,6 +43,7 @@ const load = async () => {
     const res = await fetch('/api/contribution');
     if (!res.ok) throw 0;
     const d = await res.json();
+    orgs = d.orgs || [];
     $('ctlist').innerHTML = d.items.map(row).join('');
     if (d.items.length) $('ctsum').textContent = `${plural(d.items.length, 'repository', 'repositories')} · ${plural(d.items.reduce((s, r) => s + r.commits, 0), 'commit', 'commits')}`;
     else $('ctstate').innerHTML = '<div class="src-empty">No contributions to other repositories yet</div>';
