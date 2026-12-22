@@ -2,12 +2,14 @@ document.querySelectorAll('.wave').forEach((w) => {
   w.innerHTML = Array.from({ length: 70 }, (_, k) => `<i style="animation-delay:${(k % 14) * 70 + Math.floor(k / 14) * 40}ms"></i>`).join('');
 });
 const $ = (id) => document.getElementById(id);
-// GitHub links into Lapius7 and its orgs (repo, pull request, issue, commit) open the in-site page; anything else goes to GitHub.
+// GitHub links to a repository, pull request, issue or commit open the in-site page. The server sends the
+// repositories it does not show (not Lapius7's, an org's or an involved one) on to GitHub.
 const repoAttr = (url, orgs = []) => {
   const m = /^https:\/\/github\.com\/([\w-]+)\/([\w.-]+)(\/(?:pull|issues)\/\d+|\/commit\/[0-9a-f]{7,40})?\/?(?:#[\w-]*)?$/.exec(url || '');
   const owner = m && m[1].toLowerCase(), sub = (m && m[3]) || '';
   if (m && owner === 'lapius7') return `href="/repos/${esc(m[2] + sub)}"`;
   if (m && orgs.some((o) => o.login.toLowerCase() === owner)) return `href="/org-repos/${esc(`${m[1]}/${m[2]}${sub}`)}"`;
+  if (m) return `href="/other-repos/${esc(`${m[1]}/${m[2]}${sub}`)}"`;
   return `href="${esc(url || '#')}" target="_blank" rel="noopener"`;
 };
 const WD = ['Sundays','Mondays','Tuesdays','Wednesdays','Thursdays','Fridays','Saturdays'];

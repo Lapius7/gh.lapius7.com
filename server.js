@@ -302,6 +302,8 @@ const getBins = () => cached('bins', TTL, buildBins);
 // ---- /contribution: public repositories by others with the user's commits ----
 const buildContrib = require('./contrib')({ gql, rest, login: GH_USER });
 const getContrib = () => cached('contrib', 6 * TTL, buildContrib);
+const buildInvolved = require('./involve')({ gql, login: GH_USER, getContrib });
+const getInvolved = () => cached('involve', 6 * TTL, buildInvolved);
 
 // ---- organizations ----
 let orgList = { v: [], me: null };
@@ -370,7 +372,10 @@ async function ghHtml(p) {
   return r.text();
 }
 // GitHub が整形済みの README HTML を返す。念のため script/イベント属性を除き、相対リンクを絶対化する
-const repoBase = (owner, name) => (owner.toLowerCase() === GH_USER.toLowerCase() ? `/repos/${name}` : `/org-repos/${owner}/${name}`);
+const isOwn = (owner) => owner.toLowerCase() === GH_USER.toLowerCase();
+// orgList is filled by getOrgNames(), which every path to a repository owned by someone else calls first.
+const repoBase = (owner, name) => (isOwn(owner) ? `/repos/${name}`
+  : `/${orgList.v.some((o) => o.login.toLowerCase() === owner.toLowerCase()) ? 'org' : 'other'}-repos/${owner}/${name}`);
 function fixReadme(h, owner, name, br) {
   const raw = `https://raw.githubusercontent.com/${owner}/${name}/${br}/`, web = `https://github.com/${owner}/${name}/blob/${br}/`;
   const abs = (u, base) => /^(?:[a-z][a-z0-9+.-]*:|\/\/|#|\/)/i.test(u) ? (u.startsWith('/') && !u.startsWith('//') ? 'https://github.com' + u : u) : base + u.replace(/^\.\//, '');
@@ -399,9 +404,11 @@ const getRepoExtra = (owner, name, kind, state, page) => cached(`extra:${kind}:$
   const meta = j.license?.key ? await rest(`/licenses/${encodeURIComponent(j.license.key)}`).catch(() => ({})) : {};
   return { name: j.license?.name || j.name, spdx: j.license?.spdx_id && j.license.spdx_id !== 'NOASSERTION' ? j.license.spdx_id : '', file: j.name, url: j.html_url, size: j.size, description: meta.description || '', permissions: meta.permissions || [], conditions: meta.conditions || [], limitations: meta.limitations || [], body: Buffer.from(j.content || '', 'base64').toString('utf8') };
 });
-const getTree = (owner, name, ref) => cached(`tree:${owner}/${name}@${ref}`.toLowerCase(), 5 * 60 * 1000, async () => {
+// Large trees are cut at 4000 entries, shallowest first so top-level files are never the ones dropped.
+const shallow = (l) => (l || []).map((x) => [x.path.split('/').length, x]).sort((a, b) => a[0] - b[0]).slice(0, 4000).map((x) => x[1]);
+const getTree = (owner, name, ref) => cached(`tree2:${owner}/${name}@${ref}`.toLowerCase(), 5 * 60 * 1000, async () => {
   const t = await rest(`/repos/${owner}/${name}/git/trees/${encodeURIComponent(ref)}?recursive=1`);
-  return { tree: (t.tree || []).slice(0, 4000).map((x) => ({ p: x.path, d: x.type === 'tree' ? 1 : 0, s: x.size || 0 })), treeCut: !!t.truncated || (t.tree || []).length > 4000 };
+  return { tree: shallow(t.tree).map((x) => ({ p: x.path, d: x.type === 'tree' ? 1 : 0, s: x.size || 0 })), treeCut: !!t.truncated || (t.tree || []).length > 4000 };
 });
 const getFile = (owner, name, ref, p) => cached(`file:${owner}/${name}@${ref}:${p}`.toLowerCase(), 30 * 60 * 1000, async () => {
   const j = await rest(`/repos/${owner}/${name}/contents/${p.split('/').map(encodeURIComponent).join('/')}?ref=${encodeURIComponent(ref)}`);
@@ -472,7 +479,7 @@ const getCommit = (owner, name, sha) => cached(`commit:${owner}/${name}@${sha}`.
 });
 
 const LANG_COLORS = { JavaScript: '#f1e05a', TypeScript: '#3178c6', Python: '#3572A5', HTML: '#e34c26', CSS: '#563d7c', Shell: '#89e051', Go: '#00ADD8', Rust: '#dea584', Java: '#b07219', Vue: '#41b883', SCSS: '#c6538c', Dockerfile: '#384d54', 'C#': '#178600', C: '#555555', 'C++': '#f34b7d', Kotlin: '#A97BFF', Swift: '#F05138', PHP: '#4F5D95', Lua: '#000080', PowerShell: '#012456' };
-const getRepoPage = (owner, name) => cached(`repopage2:${owner}/${name}`.toLowerCase(), 10 * 60 * 1000, async () => {
+const getRepoPage = (owner, name) => cached(`repopage3:${owner}/${name}`.toLowerCase(), 10 * 60 * 1000, async () => {
   const base = `/repos/${owner}/${name}`;
   const r = await rest(base);
   if (r.private) throw new Error('private');
@@ -491,7 +498,7 @@ const getRepoPage = (owner, name) => cached(`repopage2:${owner}/${name}`.toLower
     commits: commits.map((c) => ({ message: c.commit.message.split('\n')[0], author: c.author?.login || c.commit.author.name, date: c.commit.author.date, url: c.html_url })),
     release: rel ? { tag: rel.tag_name, url: rel.html_url } : null,
     contributors: (Array.isArray(contribs) ? contribs : []).map((c) => ({ login: c.login, avatar: c.avatar_url, url: c.html_url, n: c.contributions })),
-    tree: (tree.tree || []).slice(0, 4000).map((t) => ({ p: t.path, d: t.type === 'tree' ? 1 : 0, s: t.size || 0 })),
+    tree: shallow(tree.tree).map((t) => ({ p: t.path, d: t.type === 'tree' ? 1 : 0, s: t.size || 0 })),
     treeCut: !!tree.truncated || (tree.tree || []).length > 4000,
     branches: [r.default_branch, ...(Array.isArray(branches) ? branches.map((b) => b.name) : []).filter((n) => n !== r.default_branch)],
     tags: (Array.isArray(tags) ? tags : []).map((t) => t.name),
@@ -500,16 +507,27 @@ const getRepoPage = (owner, name) => cached(`repopage2:${owner}/${name}`.toLower
 });
 const getOrg = (login) => cached('org:' + login, ORG_TTL, () => buildOrg(login));
 
-const isOwnerLogin = async (l) => l.toLowerCase() === GH_USER.toLowerCase() || (await getOrgNames()).some((n) => n.login.toLowerCase() === l.toLowerCase());
-// Resolve "<name>[/<ref>/<path…>|/<sub>]" (/repos/, main user) or "<owner>/<name>[…]" (/org-repos/, isOrg) into the repo page
+const findOrg = async (owner) => (await getOrgNames()).find((n) => n.login.toLowerCase() === owner.toLowerCase())?.login || null;
+// The server token only ever reads repositories of the user, the user's orgs, and ones the user is involved with.
+async function okRepo(owner, name) {
+  if (!/^[A-Za-z0-9-]+$/.test(owner || '') || !/^[A-Za-z0-9._-]+$/.test(name || '') || /^\.\.?$/.test(name)) return false;
+  return isOwn(owner) || !!(await findOrg(owner)) || !!(await getInvolved())[`${owner}/${name}`.toLowerCase()];
+}
+// Why a repository owned by someone else is shown here (null for the user's own).
+async function involvement(owner, name) {
+  if (isOwn(owner)) return null;
+  const hit = (await getInvolved().catch(() => ({})))[`${owner}/${name}`.toLowerCase()];
+  return { ...hit, user: GH_USER, member: await findOrg(owner) };
+}
+// Resolve "<name>[/<ref>/<path…>|/<sub>]" (/repos/) or "<owner>/<name>[…]" (/org-repos/, /other-repos/) into the repo page
 // data and what part of it is shown. wantTitle fetches the issue/PR/commit title.
-async function resolveRepo(pathStr, wantTitle, isOrg) {
+async function resolveRepo(pathStr, wantTitle, prefix) {
   const parts = pathStr.split('/').filter(Boolean).map((x) => { try { return decodeURIComponent(x); } catch { return x; } });
-  const ownerForm = !!isOrg;
-  if (ownerForm && (parts.length < 2 || parts[0].toLowerCase() === GH_USER.toLowerCase())) return null;
+  const ownerForm = prefix !== 'repos';
+  if (ownerForm && parts.length < 2) return null;
   const [owner, name] = ownerForm ? [parts[0], parts[1]] : [GH_USER, parts[0]];
   const rest = parts.slice(ownerForm ? 2 : 1);
-  if (!(await isOwnerLogin(owner)) || !/^[A-Za-z0-9._-]+$/.test(name || '')) return null;
+  if (!(await okRepo(owner, name))) return null;
   const d0 = await getRepoPage(owner, name);
   let sub = '', fpath = '', ttl = '', ref = '', thread = null, commit = null;
   const joined = rest.join('/'), refs = [...d0.branches, ...d0.tags].filter((b) => joined === b || joined.startsWith(b + '/')).sort((a, b) => b.length - a.length);
@@ -523,7 +541,7 @@ async function resolveRepo(pathStr, wantTitle, isOrg) {
   } else if (rest.length === 1 && REPO_SUBS[rest[0].toLowerCase()] && !refs.length) sub = REPO_SUBS[rest[0].toLowerCase()];
   else { ref = refs.length ? refs[0] : rest[0] || ''; fpath = refs.length ? joined.slice(refs[0].length + 1) : rest.slice(1).join('/'); }
   const base = repoBase(d0.owner, d0.name);
-  return { d0, owner, rest, sub, fpath, ttl, ref, thread, commit, base };
+  return { d0, owner, rest, sub, fpath, ttl, ref, thread, commit, base, prefix: base.split('/')[1] };
 }
 // ---- per-page OGP cards: /og/<site path>.png ----
 const OG_V = Date.now().toString(36); // changes on every restart/deploy so link-preview caches refetch the image
@@ -539,7 +557,7 @@ async function cardFor(p) {
     const { items } = await getContrib();
     return { top: GH_USER, title: 'Contributions', desc: items.slice(0, 3).map((r) => r.repo).join(', '), stats: [[fmtC(items.length), 'REPOS'], [fmtC(items.reduce((s, r) => s + r.commits, 0)), 'COMMITS']], meta: [] };
   }
-  const m = p.match(/^\/(org-)?repos\/(.+)$/);
+  const m = p.match(/^\/(repos|org-repos|other-repos)\/(.+)$/);
   if (!m && /^\/(followers|following|stars)$/.test(p)) {
     const u = (await getStats('week')).user, kind = p.slice(1);
     return { top: u.login, title: LIST_KINDS[kind], desc: u.bio, stats: [[fmtC(u.followers), 'FOLLOWERS'], [fmtC(u.following), 'FOLLOWING'], [fmtC(u.stars), 'STARS'], [fmtC(u.gists), 'GISTS']], meta: [] };
@@ -552,7 +570,7 @@ async function cardFor(p) {
       stats: [[fmtC(d.totals.repos), 'REPOS'], [fmtC(d.totals.stars), 'STARS'], [fmtC(d.totals.forks), 'FORKS'], [fmtC(d.totals.openPrs), 'OPEN PRS']],
       meta: [`${fmtN(d.org.members)} member${d.org.members === 1 ? '' : 's'}`, d.org.location, d.languages && d.languages[0] && d.languages[0].name] };
   }
-  const R = await resolveRepo(m[2], true, !!m[1]);
+  const R = await resolveRepo(m[2], true, m[1]);
   if (!R) return null;
   const { d0, sub, fpath, ref, thread, commit } = R;
   const lang = d0.languages && d0.languages[0] ? d0.languages[0].name : d0.language;
@@ -668,9 +686,9 @@ http.createServer(async (req, res) => {
   }
   if (url.pathname === '/api/contribution') {
     try {
-      const v = await getContrib();
+      const [v, orgs] = await Promise.all([getContrib(), getOrgNames().catch(() => [])]);
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=60, stale-while-revalidate=600' });
-      res.end(JSON.stringify({ ...v, orgs: await getOrgNames() }));
+      res.end(JSON.stringify({ ...v, orgs }));
     } catch (e) {
       console.error(e.message);
       res.writeHead(502, { 'Content-Type': 'application/json' });
@@ -708,8 +726,9 @@ http.createServer(async (req, res) => {
     const y = +url.searchParams.get('y');
     if (!(y >= 2008 && y <= new Date().getUTCFullYear())) { res.writeHead(400); return res.end(); }
     try {
+      const body = JSON.stringify(await getYear(y));
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=300, stale-while-revalidate=3600' });
-      return res.end(JSON.stringify(await getYear(y)));
+      return res.end(body);
     } catch (e) { console.error(e.message); res.writeHead(502); return res.end(); }
   }
   if (url.pathname === '/api/org') {
@@ -717,8 +736,9 @@ http.createServer(async (req, res) => {
       const want = (url.searchParams.get('name') || '').toLowerCase();
       const login = (await getOrgNames()).find((n) => n.login.toLowerCase() === want)?.login;
       if (!login) { res.writeHead(404, { 'Content-Type': 'application/json' }); return res.end('{"error":"not_found"}'); }
+      const body = JSON.stringify({ ...(await getOrg(login)), orgNames: await getOrgNames(), me: orgList.me });
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=60, stale-while-revalidate=600' });
-      return res.end(JSON.stringify({ ...(await getOrg(login)), orgNames: await getOrgNames(), me: orgList.me }));
+      return res.end(body);
     } catch (e) { console.error(e.message); res.writeHead(502, { 'Content-Type': 'application/json' }); return res.end('{"error":"upstream_error"}'); }
   }
   if (url.pathname === '/api/repo-extra') {
@@ -726,18 +746,17 @@ http.createServer(async (req, res) => {
       const [owner, name] = (url.searchParams.get('name') || '').split('/');
       const kind = url.searchParams.get('kind') || '', st = url.searchParams.get('state') || 'open';
       const page = Math.min(50, Math.max(1, parseInt(url.searchParams.get('page') || '1', 10) || 1));
-      const okOwner = owner && (owner.toLowerCase() === GH_USER.toLowerCase() || (await getOrgNames()).some((n) => n.login.toLowerCase() === owner.toLowerCase()));
-      if (!okOwner || !/^[A-Za-z0-9._-]+$/.test(name || '') || !['issues', 'stars', 'forks', 'license'].includes(kind) || !['open', 'closed', 'all'].includes(st)) { res.writeHead(400); return res.end(); }
+      if (!(await okRepo(owner, name)) || !['issues', 'stars', 'forks', 'license'].includes(kind) || !['open', 'closed', 'all'].includes(st)) { res.writeHead(400); return res.end(); }
       await getRepoPage(owner, name);
+      const body = JSON.stringify(await getRepoExtra(owner, name, kind, st, page));
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=120' });
-      return res.end(JSON.stringify(await getRepoExtra(owner, name, kind, st, page)));
+      return res.end(body);
     } catch (e) { res.writeHead(404); return res.end(); }
   }
   if (url.pathname === '/api/repo-thread' || url.pathname === '/api/repo-commit') {
     try {
       const [owner, name] = (url.searchParams.get('name') || '').split('/');
-      const okOwner = owner && (owner.toLowerCase() === GH_USER.toLowerCase() || (await getOrgNames()).some((n) => n.login.toLowerCase() === owner.toLowerCase()));
-      if (!okOwner || !/^[A-Za-z0-9._-]+$/.test(name || '')) { res.writeHead(400); return res.end(); }
+      if (!(await okRepo(owner, name))) { res.writeHead(400); return res.end(); }
       await getRepoPage(owner, name);
       let out;
       if (url.pathname === '/api/repo-commit') {
@@ -756,8 +775,7 @@ http.createServer(async (req, res) => {
   if (url.pathname === '/api/repo-tree') {
     try {
       const [owner, name] = (url.searchParams.get('name') || '').split('/'), ref = url.searchParams.get('ref') || '';
-      const okOwner = owner && (owner.toLowerCase() === GH_USER.toLowerCase() || (await getOrgNames()).some((n) => n.login.toLowerCase() === owner.toLowerCase()));
-      if (!okOwner || !/^[A-Za-z0-9._-]+$/.test(name || '') || !ref || ref.includes('..') || !/^[A-Za-z0-9._\/@+-]+$/.test(ref)) { res.writeHead(400); return res.end(); }
+      if (!(await okRepo(owner, name)) || !ref || ref.includes('..') || !/^[A-Za-z0-9._\/@+-]+$/.test(ref)) { res.writeHead(400); return res.end(); }
       await getRepoPage(owner, name);
       const t = await getTree(owner, name, ref);
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=120' });
@@ -768,30 +786,41 @@ http.createServer(async (req, res) => {
     try {
       const [owner, name] = (url.searchParams.get('name') || '').split('/');
       const p = url.searchParams.get('path') || '', ref = url.searchParams.get('ref') || '';
-      const okOwner = owner && (owner.toLowerCase() === GH_USER.toLowerCase() || (await getOrgNames()).some((n) => n.login.toLowerCase() === owner.toLowerCase()));
-      if (!okOwner || !/^[A-Za-z0-9._-]+$/.test(name || '') || !p || p.includes('..') || !/^[A-Za-z0-9._\/@+-]+$/.test(ref)) { res.writeHead(400); return res.end(); }
+      if (!(await okRepo(owner, name)) || !p || p.includes('..') || !/^[A-Za-z0-9._\/@+-]+$/.test(ref)) { res.writeHead(400); return res.end(); }
       await getRepoPage(owner, name);
+      const body = JSON.stringify(await getFile(owner, name, ref, p));
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=300' });
-      return res.end(JSON.stringify(await getFile(owner, name, ref, p)));
+      return res.end(body);
     } catch (e) { res.writeHead(404); return res.end(); }
   }
-  if (url.pathname === '/api/repo' || /^\/(?:org-)?repos\/[^/]+(?:\/.*)?$/.test(url.pathname)) {
+  const page = url.pathname.match(/^\/(repos|org-repos|other-repos)\/([^/]+(?:\/.*)?)$/);
+  if (url.pathname === '/api/repo' || page) {
     try {
       const api = url.pathname === '/api/repo';
-      const isOrg = api ? url.searchParams.has('org') : url.pathname.startsWith('/org-repos/');
-      const target = api ? (url.searchParams.get('name') || '') : url.pathname.replace(/^\/(?:org-)?repos\//, '');
-      const R = await resolveRepo(target, !api, isOrg).catch((e) => { console.error(e.message); return null; });
-      if (!R) {
-        // Org repos were once served under /repos/<org>/<name>: send those links to /org-repos/.
-        const [first, second] = target.split('/');
-        if (!api && !isOrg && second && first.toLowerCase() !== GH_USER.toLowerCase() && (await isOwnerLogin(first))) {
-          res.writeHead(301, { Location: `/org-repos/${target}${url.search}` });
+      // ?full=1: the name is owner/name instead of one of the user's repositories.
+      const prefix = api ? (url.searchParams.has('full') ? 'other-repos' : 'repos') : page[1];
+      const target = api ? (url.searchParams.get('name') || '') : page[2];
+      const R = await resolveRepo(target, !api, prefix).catch((e) => { console.error(e.message); return null; });
+      if (!api) {
+        const [first, second, ...more] = target.split('/');
+        // One canonical address per repository (org repos were once served under /repos/<org>/<name>).
+        if (R && R.prefix !== prefix) {
+          res.writeHead(301, { Location: `${R.base}${R.rest.length ? '/' + R.rest.map(encodeURIComponent).join('/') : ''}${url.search}` });
           return res.end();
         }
-        res.writeHead(404); return res.end();
+        if (!R && prefix === 'repos' && second && !isOwn(first) && (await okRepo(first, second))) {
+          res.writeHead(301, { Location: `${repoBase(first, second)}${more.length ? '/' + more.join('/') : ''}${url.search}` });
+          return res.end();
+        }
+        // Anything this site does not show is left to GitHub.
+        if (!R && prefix !== 'repos' && /^[A-Za-z0-9-]+$/.test(first) && /^[A-Za-z0-9._-]+$/.test(second || '')) {
+          res.writeHead(302, { Location: `https://github.com/${target}`, 'Cache-Control': 'no-store' });
+          return res.end();
+        }
       }
+      if (!R) { res.writeHead(404); return res.end(); }
       const { d0, rest, sub, fpath, ttl, base } = R, owner = R.owner;
-      const d = { ...d0, base };
+      const d = { ...d0, base, involve: api ? await involvement(d0.owner, d0.name) : undefined };
       if (api) {
         res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=60, stale-while-revalidate=600' });
         return res.end(JSON.stringify(d));
@@ -809,8 +838,9 @@ http.createServer(async (req, res) => {
     const kind = url.searchParams.get('kind'), after = url.searchParams.get('after') || '';
     if (!LIST_KINDS[kind] || !/^[A-Za-z0-9=_-]{0,80}$/.test(after)) { res.writeHead(400); return res.end(); }
     try {
+      const body = JSON.stringify(await getList(kind, after));
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=60, stale-while-revalidate=600' });
-      return res.end(JSON.stringify(await getList(kind, after)));
+      return res.end(body);
     } catch (e) { console.error(e.message); res.writeHead(502, { 'Content-Type': 'application/json' }); return res.end('{"error":"upstream_error"}'); }
   }
   if (url.pathname === '/api/gist') {

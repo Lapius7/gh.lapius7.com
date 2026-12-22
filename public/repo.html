@@ -17,7 +17,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="__IMG__">
 <link rel="icon" href="/favicon.svg">
-<link rel="stylesheet" href="/style.css?v=20261223b">
+<link rel="stylesheet" href="/style.css?v=20261223c">
 </head>
 <body class="loading">
 <div class="banner"><canvas id="bn"></canvas></div>
@@ -29,6 +29,7 @@
     <header class="rhead">
       <h1 id="rname"></h1>
       <p class="rdesc" id="rdesc"></p>
+      <dl class="why" id="why" aria-label="Why this repository is here" hidden></dl>
       <div class="chips" id="chips"></div>
       <div class="topics" id="topics"></div>
       <div class="acts" id="acts"></div>
@@ -53,12 +54,30 @@
   </div>
   <div class="err" id="err" hidden>Repository not found</div>
 </main>
-<script src="/common.js?v=20261223d"></script>
+<script src="/common.js?v=20261223e"></script>
 <script type="text/page">
 (async () => {
-  const p = location.pathname.replace(/^\/(?:org-)?repos\//, '').split('/').filter(Boolean);
+  // Why a repository owned by someone else is on this site: one row per kind of involvement.
+  const involvedRows = (d) => {
+    const v = d.involve, MAX = 6;
+    const all = `<a href="${esc(d.url)}/issues?q=involves%3A${esc(v.user)}" target="_blank" rel="noopener">`;
+    const links = (list) => list.slice(0, MAX).map((x) => `<a href="${d.base}/${x.pr ? 'pull' : 'issues'}/${x.n}">#${x.n} <i>${esc(x.state)}</i></a>`).join('') +
+      (list.length > MAX ? `${all}+${list.length - MAX} more ↗</a>` : '');
+    const rows = [
+      v.member && ['Organization', `<a href="/${esc(v.member)}">${esc(v.user)} is a member of ${esc(v.member)}</a>`],
+      v.commits && ['Commits', `<span>${Number(v.commits).toLocaleString()} by ${esc(v.user)}</span>`],
+      v.prs && ['Pull requests', links(v.prs)],
+      v.issues && ['Issues', links(v.issues)],
+      v.reviews && ['Reviewed', links(v.reviews)],
+      v.comments && ['Commented on', links(v.comments)],
+      v.fork && ['Fork', `<a href="/repos/${esc(v.fork)}">${esc(v.user)}/${esc(v.fork)}</a>`],
+      v.starred && ['Star', `<span>Starred by ${esc(v.user)}</span>`],
+    ].filter(Boolean);
+    return rows.map(([k, h]) => `<dt>${k}</dt><dd>${h}</dd>`).join('');
+  };
+  const p = location.pathname.replace(/^\/(?:org-|other-)?repos\//, '').split('/').filter(Boolean);
   try {
-    const r = await fetch('/api/repo?name=' + encodeURIComponent(p.join('/')) + (location.pathname.startsWith('/org-repos/') ? '&org=1' : ''));
+    const r = await fetch('/api/repo?name=' + encodeURIComponent(p.join('/')) + (location.pathname.startsWith('/repos/') ? '' : '&full=1'));
     if (!r.ok) throw 0;
     const d = await r.json();
     $('rname').innerHTML = `<span>${esc(d.owner)}/</span>${esc(d.name)}`;
@@ -108,11 +127,17 @@
     const SUBW = ['issue', 'issues', 'star', 'stars', 'stargazers', 'fork', 'forks', 'license', 'licence'];
     const lc = (x) => (x || '').toLowerCase();
     // path after /repos/ -> segments following the repo name (null when the URL is for another repo)
-    const ORG = d.base.startsWith('/org-repos/');
-    if (ORG) { const back = document.querySelector('.back'); back.href = '/' + d.owner; back.textContent = '← ' + d.owner; }
+    // /org-repos/ and /other-repos/ addresses carry the owner; /repos/ ones don't.
+    const FULL = !d.base.startsWith('/repos/');
+    if (FULL) {
+      const back = document.querySelector('.back'), org = d.base.startsWith('/org-repos/');
+      back.href = org ? '/' + d.owner : '/contribution'; back.textContent = '← ' + (org ? d.owner : 'Contributions');
+    }
+    if (d.involve) $('why').innerHTML = involvedRows(d);
+    $('why').hidden = !d.involve;
     const restOf = (path) => {
       const ps = path.split('/').filter(Boolean).slice(1).map((x) => { try { return decodeURIComponent(x); } catch { return x; } });
-      if (ORG) return lc(ps[0]) === lc(d.owner) && lc(ps[1]) === lc(d.name) ? ps.slice(2) : null;
+      if (FULL) return lc(ps[0]) === lc(d.owner) && lc(ps[1]) === lc(d.name) ? ps.slice(2) : null;
       if (lc(ps[0]) === lc(d.name)) return ps.slice(1);
       return null;
     };
@@ -282,7 +307,7 @@
             if (!L.children.length) L.innerHTML = `<div class="src-empty">${empty()}</div>`;
             M.innerHTML = r.more ? '<button type="button" class="more">Load more</button>' : '';
             page++;
-          } catch { if (g === gen) M.innerHTML = '<span class="sb-load">Failed to load</span>'; }
+          } catch { if (g === gen) M.innerHTML = `<span class="sb-load">Failed to load · <a href="${esc(d.url)}/${kind === 'stars' ? 'stargazers' : kind}" target="_blank" rel="noopener">View on GitHub ↗</a></span>`; }
         };
         M.onclick = (e) => { if (e.target.closest('.more')) load(); };
         return load;
@@ -349,7 +374,7 @@
         list('stars', () => '', (u) => `<a class="sg" href="${esc(u.url)}" target="_blank" rel="noopener"><img src="${esc(u.avatar)}&s=72" alt="" loading="lazy"><span class="sgt"><b>${esc(u.login)}</b><span>starred ${ago(u.at)}</span></span></a>`, () => 'No stars yet', 'grid')(true);
       } else if (SUB === 'forks') {
         shell(`Forks <span class="pill">${n(d.forks)}</span>`);
-        list('forks', () => '', (f) => `<a class="ir" href="${esc(f.url)}" target="_blank" rel="noopener"><img class="fa" src="${esc(f.avatar)}&s=72" alt="" loading="lazy"><div class="ib"><div class="it">${esc(f.full)}</div><div class="is">${esc(f.description) || 'No description'}</div></div><span class="ic">★ ${n(f.stars)} · ${ago(f.at)}</span></a>`, () => 'No forks yet', 'rows')(true);
+        list('forks', () => '', (f) => `<a class="ir" ${f.owner === 'Lapius7' ? repoAttr(f.url) : `href="${esc(f.url)}" target="_blank" rel="noopener"`}><img class="fa" src="${esc(f.avatar)}&s=72" alt="" loading="lazy"><div class="ib"><div class="it">${esc(f.full)}</div><div class="is">${esc(f.description) || 'No description'}</div></div><span class="ic">★ ${n(f.stars)} · ${ago(f.at)}</span></a>`, () => 'No forks yet', 'rows')(true);
       } else {
         shell('License');
         (async () => {
@@ -370,7 +395,7 @@
   document.body.classList.remove('loading');
 })();
 </script>
-<script src="/router.js?v=20261223d"></script>
+<script src="/router.js?v=20261223e"></script>
 <script src="/fx.js?v=20261223a"></script>
 <script src="/fx2.js?v=20261121e"></script>
 </body>
