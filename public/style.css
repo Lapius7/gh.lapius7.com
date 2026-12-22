@@ -266,7 +266,7 @@ kbd{font:11px/16px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted
 .fx .stack:not(.go){clip-path:inset(0 100% 0 0 round 5px)}
 .fx .stack.go{animation:wipe .8s cubic-bezier(.2,0,0,1) both}
 .fx-nav .pane:not([hidden]){animation:paneIn .3s cubic-bezier(.2,0,0,1) both}
-@media (prefers-reduced-motion:reduce){.totop,.kbtn,#cmdk,.cm-panel,.tabs .ind{transition:none}}
+@media (prefers-reduced-motion:reduce){.totop,.kbtn,#cmdk,.cm-panel,.tabs .ind,.tabs.ready .ind{transition:none}.fx-nav .pane:not([hidden]){animation:none}}
 
 /* pixel-align: integer line-heights and fixed heights so glyphs sit on the pixel grid */
 .theme,.kbtn{box-sizing:border-box;height:28px;padding-top:0;padding-bottom:0;line-height:20px;display:inline-flex;align-items:center;justify-content:center}
