@@ -73,7 +73,7 @@ const stack = (parts) => { const t = parts.reduce((s,p) => s + p.v, 0) || 1;
 const stat = (l, n, sub = '') => `<div class="stat"><div class="label">${l}</div><div class="num">${n}</div><div class="label">${sub}</div></div>`;
 
 function drawRepos(){
-  const q = $('q').value.trim().toLowerCase();
+  const q = ($('q').value || '').trim().toLowerCase(); // empty when a late response arrives after leaving the page
   const list = repos.filter(r => !q || (r.name + ' ' + (r.description||'')).toLowerCase().includes(q));
   $('repocount').textContent = `${list.length} / ${repos.length}`;
   $('repos').innerHTML = list.map(r => `<a class="repo" ${repoAttr(r.url, S.orgNames)}>
@@ -162,7 +162,7 @@ $('q').oninput = drawRepos;
 })();
 window.SPA_PAGE = { owns: (p) => p.split('/')[2] === orgName && /^\/org\/[^/]+(\/(overview|work|activity|repos))?\/?$/.test(p), nav: (u) => { history.pushState(null, '', u); showPane(paneFromPath()); } };
 </script>
-<script src="/router.js?v=20261223i"></script>
+<script src="/router.js?v=20261223j"></script>
 <script src="/fx.js?v=20261223a"></script>
 <script src="/fx2.js?v=20261223h"></script>
 </body>

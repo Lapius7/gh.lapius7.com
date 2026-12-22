@@ -98,7 +98,7 @@
     e.preventDefault();
     if (same(u)) return;
     const pg = window.SPA_PAGE;
-    if (pg && pg.owns(u.pathname)) { document.body.classList.add('fx-nav'); pg.nav(u.pathname + u.search + u.hash); return; }
+    if (pg && pg.owns(u.pathname)) { token++; document.body.classList.add('fx-nav'); pg.nav(u.pathname + u.search + u.hash); return; }
     swap(u.href, true);
   });
 
@@ -113,7 +113,8 @@
   // Registered before the page's own popstate handlers, so a page that can't handle the URL is replaced first.
   addEventListener('popstate', (e) => {
     const pg = window.SPA_PAGE;
-    if (pg && pg.owns(location.pathname)) return;
+    // The page on screen handles this URL itself, so a swap still loading for another URL must be dropped.
+    if (pg && pg.owns(location.pathname)) { token++; return; }
     e.stopImmediatePropagation();
     swap(location.href, false);
   });
