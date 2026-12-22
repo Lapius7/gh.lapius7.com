@@ -19,7 +19,10 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#141414">
-<link rel="stylesheet" href="/style.css?v=20261223h">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/style.css?v=20261223k">
 </head>
 <body class="loading">
 <div class="banner"><canvas id="bn"></canvas></div>
@@ -54,7 +57,7 @@
       </div>
       <div class="heat" id="heat">
         <div class="dow"><span></span><span>Mon</span><span></span><span>Wed</span><span></span><span>Fri</span><span></span><span></span></div>
-        <div><div class="months" id="months"></div><div class="cells" id="cells"></div></div>
+        <div class="heat-scroll" id="heatscroll"><div class="months" id="months"></div><div class="cells" id="cells"></div></div>
       </div>
       <div class="heat-foot"><span id="heatnote"></span>
         <span class="legend">Less <i style="background:var(--l0)"></i><i style="background:var(--l1)"></i><i style="background:var(--l2)"></i><i style="background:var(--l3)"></i><i style="background:var(--l4)"></i> More</span></div>
@@ -171,6 +174,9 @@ function drawHeat(days, total, rolling){
     if (d.weekday === 0 && m !== lastM && col < cols - 1) { months += `<span style="left:${col * (cs + gap)}px">${MON[m]}</span>`; lastM = m; }
   });
   $('cells').innerHTML = cells; $('months').innerHTML = months;
+  // 狭い幅では横スクロール。年が変わったときだけ最新週へ寄せ、resize では位置を保つ
+  const sc = $('heatscroll'), key = `${days[0].date}:${rolling}`;
+  if (sc.clientWidth && sc.dataset.key !== key) { sc.dataset.key = key; sc.scrollLeft = sc.scrollWidth; }
   $('yeartotal').textContent = `${total.toLocaleString()} contributions ${rolling ? 'in the last year' : 'in ' + heatYear}`;
   const act = days.filter(d => d.count > 0).length;
   $('heatsub').textContent = `${act} active days · ${days[0].date} → ${days[days.length - 1].date}`;
@@ -253,7 +259,7 @@ function render(s){
     ['Best single day', `${s.bestDay.count}`, s.bestDay.date],
     ['Avg per active day', `${s.avgPerActiveDay}`, 'contributions'],
   ].map(([l,n,sub]) => `<div class="stat"><div class="label">${l}</div><div class="num">${n}</div><div class="label">${sub}</div></div>`).join('');
-  $('extra').style.gridTemplateColumns = 'repeat(3,1fr)'; $('extra').style.rowGap = '28px';
+  $('extra').style.gridTemplateColumns = 'repeat(3,minmax(0,1fr))'; $('extra').style.rowGap = '28px';
 
   $('wdbars').innerHTML = bars([1,2,3,4,5,6,0].map(i => s.byWeekday[i]), ['M','T','W','T','F','S','S']);
   const keys = Object.keys(s.byMonth).sort();
