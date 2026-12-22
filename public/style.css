@@ -141,7 +141,7 @@ a.item:hover .t{text-decoration:underline}
 .pager button{background:none;border:1px solid var(--line);border-radius:6px;color:var(--text);font:inherit;padding:4px 12px;cursor:pointer}
 .pager button:disabled{opacity:.4;cursor:default}
 
-.back{display:inline-block;color:var(--muted);font-size:13px;text-decoration:none;margin:8px 0 18px}.back:hover{color:var(--text)}
+.back{display:inline-block;color:var(--muted);font-size:13px;line-height:20px;text-decoration:none;margin:8px 0 18px}.back:hover{color:var(--text)}
 .rhead h1{font-size:28px;font-weight:600;letter-spacing:-.02em;overflow-wrap:anywhere}.rhead h1 span{color:var(--muted);font-weight:400}
 .rdesc{color:var(--muted);font-size:15px;margin-top:8px;max-width:60ch;text-wrap:pretty}
 .chips,.topics,.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
@@ -508,3 +508,18 @@ a.th-par:hover{text-decoration:underline}
 #gtabs[hidden]{display:none}
 #gtabs{margin:14px 0 0}
 .gview .viewer{margin-top:12px}
+
+/* ---- /contribution ---- */
+.ct{padding-bottom:8px}
+.ct-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 16px;margin-bottom:16px}
+.ct-head h1{font-size:20px;line-height:28px;font-weight:600;letter-spacing:-.01em}
+.ct-head span{color:var(--muted);font-size:12px;line-height:20px;font-variant-numeric:tabular-nums}
+.ct .ir{outline-offset:-2px}
+.ct .ir:focus-visible{outline:2px solid color-mix(in srgb,var(--text) 55%,transparent)}
+.ct .ir:first-child{border-radius:12px 12px 0 0}.ct .ir:last-child{border-radius:0 0 12px 12px}
+.ct-av{border-radius:10px;outline:1px solid rgba(255,255,255,.1);outline-offset:-1px}
+:root[data-theme="light"] .ct-av{outline-color:rgba(0,0,0,.1)}
+.ct-meta{display:flex;flex-wrap:wrap;gap:2px 14px;margin-top:6px;color:var(--muted);font-size:12px;line-height:18px}
+.ct-n{flex:none;display:flex;flex-direction:column;align-items:flex-end;min-width:56px}
+.ct-n b{font-size:20px;line-height:24px;font-weight:500;font-variant-numeric:tabular-nums}
+.ct-n span{color:var(--muted);font-size:11px;line-height:16px}

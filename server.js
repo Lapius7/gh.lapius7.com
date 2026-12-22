@@ -299,6 +299,10 @@ async function buildBins() {
 const getBins = () => cached('bins', TTL, buildBins);
 
 
+// ---- /contribution: public repositories by others with the user's commits ----
+const buildContrib = require('./contrib')({ gql, rest, login: GH_USER });
+const getContrib = () => cached('contrib', 6 * TTL, buildContrib);
+
 // ---- organizations ----
 let orgList = { v: [], me: null };
 async function getOrgNames() {
@@ -529,6 +533,10 @@ const sizeStat = (b) => (b < 1000 ? [String(b), 'SIZE', 'B'] : b < 1048576 ? [(b
 const ago = (iso) => { const d = (Date.now() - new Date(iso)) / 86400000; return d < 1 ? 'today' : d < 30 ? `${Math.floor(d)}d ago` : d < 365 ? `${Math.floor(d / 30)}mo ago` : `${(d / 365).toFixed(1)}y ago`; };
 const fmtSize = (b) => (b < 1024 ? `${b} B` : b < 1048576 ? `${(b / 1024).toFixed(1)} KB` : `${(b / 1048576).toFixed(1)} MB`);
 async function cardFor(p) {
+  if (p === '/contribution') {
+    const { items } = await getContrib();
+    return { top: GH_USER, title: 'Contributions', desc: items.slice(0, 3).map((r) => r.repo).join(', '), stats: [[fmtC(items.length), 'REPOS'], [fmtC(items.reduce((s, r) => s + r.commits, 0)), 'COMMITS']], meta: [] };
+  }
   const m = p.match(/^\/repos\/(.+)$/);
   if (!m && /^\/(followers|following|stars)$/.test(p)) {
     const u = (await getStats('week')).user, kind = p.slice(1);
@@ -655,6 +663,24 @@ http.createServer(async (req, res) => {
     res.writeHead(200);
     res.end(JSON.stringify(body));
     return;
+  }
+  if (url.pathname === '/api/contribution') {
+    try {
+      const v = await getContrib();
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=60, stale-while-revalidate=600' });
+      res.end(JSON.stringify(v));
+    } catch (e) {
+      console.error(e.message);
+      res.writeHead(502, { 'Content-Type': 'application/json' });
+      res.end('{"error":"upstream_error"}');
+    }
+    return;
+  }
+  if (/^\/contribution\/?$/.test(url.pathname)) {
+    return fs.readFile(path.join(PUBLIC, 'contribution.html'), (err, buf) => {
+      res.writeHead(err ? 500 : 200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
+      res.end(err ? undefined : buf.toString().replace(/__OGIMG__/g, escHtml(`https://gh.lapius7.com/og/contribution.png?v=${OG_V}`)));
+    });
   }
   if (url.pathname === '/api/stats') {
     const period = PERIODS.includes(url.searchParams.get('period')) ? url.searchParams.get('period') : 'week';
@@ -834,7 +860,7 @@ http.createServer(async (req, res) => {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function warm() {
   const y = new Date().getUTCFullYear();
-  const jobs = [...PERIODS.map((p) => () => getStats(p)), ...Array.from({ length: 6 }, (_, i) => () => getYear(y - i)),
+  const jobs = [...PERIODS.map((p) => () => getStats(p)), getContrib, ...Array.from({ length: 6 }, (_, i) => () => getYear(y - i)),
     async () => { for (const o of await getOrgNames()) { await getOrg(o.login).catch((e) => console.error('warm org', e.message)); await sleep(500); } }];
   for (const j of jobs) { try { await j(); } catch (e) { console.error('warm:', e.message); } await sleep(500); }
 }
