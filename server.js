@@ -652,7 +652,7 @@ const withTitle = (html, name) => {
   const t = escHtml(`${name} · GitHub`);
   return html.replace(/<title>[^<]*<\/title>/, `<title>${t}</title>`).replace(/(<meta property="og:title" content=")[^"]*"/, `$1${t}"`);
 };
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
 
 http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
@@ -898,7 +898,7 @@ http.createServer(async (req, res) => {
   if (rel === '/index.html') { try { const u = (await getStats('week')).user; pageName = u.name || u.login; } catch (e) { console.error(e.message); } }
   fs.readFile(file, (err, buf) => {
     if (err) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Not found'); }
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': rel.startsWith('/fonts/') ? 'public, max-age=31536000, immutable' : 'no-cache' });
     // OG image URL gets a fresh random query so crawlers never reuse a stale cache
     const body = path.extname(file) === '.html'
       ? (pageName ? withTitle(buf.toString(), pageName) : buf.toString()).replace(/\/og\.png"/g, `/og.png?v=${Math.random().toString(36).slice(2, 10)}"`)
