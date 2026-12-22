@@ -53,12 +53,12 @@
   </div>
   <div class="err" id="err" hidden>Repository not found</div>
 </main>
-<script src="/common.js"></script>
+<script src="/common.js?v=20261223d"></script>
 <script type="text/page">
 (async () => {
-  const p = location.pathname.replace(/^\/repos\//, '').split('/').filter(Boolean);
+  const p = location.pathname.replace(/^\/(?:org-)?repos\//, '').split('/').filter(Boolean);
   try {
-    const r = await fetch('/api/repo?name=' + encodeURIComponent(p.join('/')));
+    const r = await fetch('/api/repo?name=' + encodeURIComponent(p.join('/')) + (location.pathname.startsWith('/org-repos/') ? '&org=1' : ''));
     if (!r.ok) throw 0;
     const d = await r.json();
     $('rname').innerHTML = `<span>${esc(d.owner)}/</span>${esc(d.name)}`;
@@ -108,7 +108,8 @@
     const SUBW = ['issue', 'issues', 'star', 'stars', 'stargazers', 'fork', 'forks', 'license', 'licence'];
     const lc = (x) => (x || '').toLowerCase();
     // path after /repos/ -> segments following the repo name (null when the URL is for another repo)
-    const ORG = d.base !== '/repos/' + d.name;
+    const ORG = d.base.startsWith('/org-repos/');
+    if (ORG) { const back = document.querySelector('.back'); back.href = '/' + d.owner; back.textContent = '← ' + d.owner; }
     const restOf = (path) => {
       const ps = path.split('/').filter(Boolean).slice(1).map((x) => { try { return decodeURIComponent(x); } catch { return x; } });
       if (ORG) return lc(ps[0]) === lc(d.owner) && lc(ps[1]) === lc(d.name) ? ps.slice(2) : null;
@@ -369,7 +370,7 @@
   document.body.classList.remove('loading');
 })();
 </script>
-<script src="/router.js?v=20261223a"></script>
+<script src="/router.js?v=20261223d"></script>
 <script src="/fx.js?v=20261223a"></script>
 <script src="/fx2.js?v=20261121e"></script>
 </body>

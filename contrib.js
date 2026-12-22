@@ -57,6 +57,10 @@ module.exports = ({ gql, rest, login }) => {
     return { items, generatedAt: new Date().toISOString() };
   }
 
+  // GitHub search occasionally times out, so a failed build is tried once more.
   // Upstream error texts can contain repository names, so only a fixed message leaves this module.
-  return () => build().catch((e) => { throw new Error('contribution build failed' + (/rate limit|^403|^429/i.test(e.message) ? ' (rate limit)' : '')); });
+  const reason = (e) => (/rate limit|^403|^429/i.test(e.message) ? 'rate limit' : e.message === 'incomplete search' ? e.message : /^\d{3} /.test(e.message) ? e.message.slice(0, 3) : 'upstream');
+  return () => build()
+    .catch(() => new Promise((r) => setTimeout(r, 2000)).then(build))
+    .catch((e) => { throw new Error(`contribution build failed (${reason(e)})`); });
 };

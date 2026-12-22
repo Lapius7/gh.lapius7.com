@@ -105,7 +105,7 @@
   <p class="foot2" id="foot"></p>
 </main>
 
-<script src="/common.js?v=20261223b"></script>
+<script src="/common.js?v=20261223d"></script>
 <script type="text/page">
 let repos = [];
 
@@ -212,7 +212,7 @@ function drawOpen(k, page){
   const o = S.open[k], pages = Math.max(1, Math.ceil(o.items.length / PER));
   openPage = Math.min(openPage, pages - 1);
   const rows = o.items.slice(openPage * PER, (openPage + 1) * PER);
-  $('openlist').innerHTML = rows.length ? rows.map(i => `<a class="item" href="${esc(i.url)}" target="_blank" rel="noopener"><div><div class="t">${esc(i.title)}</div><div class="s">${esc(i.repo)}</div></div><div class="r">${ago(i.at)}</div></a>`).join('')
+  $('openlist').innerHTML = rows.length ? rows.map(i => `<a class="item" ${repoAttr(i.url, S.user.orgs)}><div><div class="t">${esc(i.title)}</div><div class="s">${esc(i.repo)}</div></div><div class="r">${ago(i.at)}</div></a>`).join('')
     + (pages > 1 ? `<div class="pager"><button data-d="-1"${openPage === 0 ? ' disabled' : ''}>Prev</button><span>${openPage + 1} / ${pages} · ${o.total} total</span><button data-d="1"${openPage >= pages - 1 ? ' disabled' : ''}>Next</button></div>` : '') : '<div class="empty">Nothing here</div>';
 }
 $('openlist').addEventListener('click', (e) => {
@@ -336,7 +336,7 @@ loadBins();
 load();
 window.SPA_PAGE = { owns: (p) => /^\/(overview|work|activity|repos|gists|sourcebin)?\/?$/.test(p), nav: (u) => { history.pushState(null, '', u); showPane(paneFromPath()); } };
 </script>
-<script src="/router.js?v=20261223a"></script>
+<script src="/router.js?v=20261223d"></script>
 <script src="/fx.js?v=20261223a"></script>
 <script src="/fx2.js?v=20261121e"></script>
 </body>
