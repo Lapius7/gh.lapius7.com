@@ -146,7 +146,7 @@ a.item:hover .t{text-decoration:underline}
 .rdesc{color:var(--muted);font-size:15px;margin-top:8px;max-width:60ch;text-wrap:pretty}
 .why{display:grid;grid-template-columns:max-content 1fr;gap:6px 16px;margin-top:14px;padding:2px 0 2px 14px;border-left:2px solid var(--line);font-size:13px;line-height:20px}
 .why[hidden]{display:none}.why dt{color:var(--muted)}.why dd{display:flex;flex-wrap:wrap;gap:0 14px;min-width:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
-.why a{text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}.why a:hover{text-decoration-color:currentColor}.why i{color:var(--muted);font-style:normal}
+.why a{color:var(--l4);text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}.why a:hover{text-decoration-color:currentColor}.why i{color:var(--muted);font-style:normal}
 .chips,.topics,.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
 .chip{display:inline-flex;align-items:center;gap:2px;border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:3px 12px;font-size:12px;font-variant-numeric:tabular-nums}
 .topic{background:var(--line);border-radius:999px;padding:2px 10px;font-size:12px;color:var(--muted)}
