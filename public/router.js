@@ -62,7 +62,35 @@
   };
 
   let token = 0;
-  const swap = async (url, push) => {
+  // Profile and organization pages share one header, so moving between them rewrites it in place.
+  const family = (k) => k === 'index' || k === 'org';
+  const dataUrl = (u, doc) => {
+    if (kindOf(u.pathname) === 'org') return '/api/org?name=' + encodeURIComponent(u.pathname.split('/')[2]);
+    return '/api/stats?period=' + (doc.getElementById('period')?.value || 'today');
+  };
+
+  // Back and forward: return to where the reader was, once the page is tall enough again.
+  // Reloads keep the browser's own restoring.
+  history.scrollRestoration = 'manual';
+  addEventListener('pagehide', () => { history.scrollRestoration = 'auto'; });
+  addEventListener('pageshow', () => { history.scrollRestoration = 'manual'; });
+  const pushState = history.pushState.bind(history);
+  history.pushState = (state, title, url) => { history.replaceState({ ...history.state, y: scrollY }, ''); pushState(state, title, url); };
+  let restoring = 0;
+  const restore = (y) => {
+    const my = ++restoring, until = performance.now() + 4000;
+    const stop = () => { restoring++; };
+    ['wheel', 'touchstart', 'keydown', 'pointerdown'].forEach((t) => addEventListener(t, stop, { once: true, passive: true }));
+    const step = () => {
+      if (my !== restoring) return;
+      const max = document.documentElement.scrollHeight - innerHeight;
+      if (max >= y || performance.now() > until) scrollTo({ top: y, behavior: 'instant' });
+      else requestAnimationFrame(step);
+    };
+    step();
+  };
+
+  const swap = async (url, push, y) => {
     const t = ++token;
     let html;
     try { html = await getPage(url); } catch { location.assign(url); return; }
@@ -70,17 +98,34 @@
     const doc = new DOMParser().parseFromString(html, 'text/html');
     const main = doc.querySelector('main.wrap');
     if (!main) { location.assign(url); return; }
+    const u = new URL(url, location.href);
+    const oldCrumbs = document.querySelector('main.wrap #crumbs');
+    const shared = !!oldCrumbs && family(kindOf(u.pathname)) && !!main.querySelector('#crumbs');
+    if (shared) {
+      // Keep the old view on screen until the data is here, so nothing flashes.
+      await api(dataUrl(u, doc)).catch(() => {});
+      if (t !== token) return;
+    }
     if (push) history.pushState(null, '', url);
     window.SPA_PAGE = null;
     syncHead(doc);
     document.body.classList.toggle('loading', doc.body.classList.contains('loading'));
     if (doc.getElementById('tip') && !document.getElementById('tip')) document.body.prepend(doc.getElementById('tip').cloneNode(true));
     const cur = document.querySelector('main.wrap'), next = document.importNode(main, true);
-    if (!reduce) next.classList.add('spa-in');
+    if (shared) {
+      next.querySelector('#crumbs').replaceWith(oldCrumbs);
+      // Between organizations the tab row is the same one, so it stays too.
+      const oldTabs = cur.querySelector('#ptabs'), newTabs = next.querySelector('#ptabs');
+      if (oldTabs && newTabs && oldTabs.getAttribute('aria-label') === newTabs.getAttribute('aria-label')) newTabs.replaceWith(oldTabs);
+      next.querySelectorAll('.profile > *, .ptabs, .tabs').forEach((el) => { el.dataset.h = '1'; });
+      next.style.minHeight = cur.offsetHeight + 'px';
+    } else if (!reduce) next.classList.add('spa-in');
     cur.replaceWith(next);
-    scrollTo(0, 0);
+    if (!shared) scrollTo({ top: 0, behavior: 'instant' });
     document.querySelector('#cmdk.open')?.dispatchEvent(new PointerEvent('pointerdown'));
     doc.querySelectorAll('script:not([src])').forEach((s) => { if (s.type === 'text/page') run(s.textContent); });
+    if (y != null) restore(y);
+    else if (shared) setTimeout(() => { next.style.minHeight = ''; }, 600);
   };
 
   const internal = (a) => {
@@ -98,7 +143,11 @@
     e.preventDefault();
     if (same(u)) return;
     const pg = window.SPA_PAGE;
+    restoring++;
     if (pg && pg.owns(u.pathname)) { token++; document.body.classList.add('fx-nav'); pg.nav(u.pathname + u.search + u.hash); return; }
+    // Mark the chosen account right away; its data may still be on the way.
+    const crumb = e.target.closest('#crumbs a');
+    if (crumb) crumb.parentNode.querySelectorAll('a').forEach((a) => a.classList.toggle('on', a === crumb));
     swap(u.href, true);
   });
 
@@ -112,11 +161,11 @@
 
   // Registered before the page's own popstate handlers, so a page that can't handle the URL is replaced first.
   addEventListener('popstate', (e) => {
-    const pg = window.SPA_PAGE;
+    const pg = window.SPA_PAGE, y = e.state?.y;
     // The page on screen handles this URL itself, so a swap still loading for another URL must be dropped.
-    if (pg && pg.owns(location.pathname)) { token++; return; }
+    if (pg && pg.owns(location.pathname)) { token++; if (y != null) restore(y); return; }
     e.stopImmediatePropagation();
-    swap(location.href, false);
+    swap(location.href, false, y);
   });
 
   // ---- boot: run the initial page script through the same sandbox ----

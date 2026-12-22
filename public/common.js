@@ -14,6 +14,31 @@ const repoAttr = (url, orgs = []) => {
 };
 const WD = ['Sundays','Mondays','Tuesdays','Wednesdays','Thursdays','Fridays','Saturdays'];
 const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+// Keep the current scroll position valid while the content of `el` is being replaced.
+const keepScroll = (el) => { el.style.minHeight = scrollY > 0 ? Math.max(0, innerHeight - el.getBoundingClientRect().top) + 'px' : ''; };
+// JSON responses kept across in-site page changes (two minutes), so coming back to a view is instant.
+const apiCache = new Map();
+const api = (u) => {
+  const hit = apiCache.get(u);
+  if (hit && Date.now() - hit.t < 120000) return hit.p;
+  const p = fetch(u).then((r) => { if (!r.ok) throw r.status; return r.json(); });
+  apiCache.set(u, { t: Date.now(), p });
+  p.catch(() => apiCache.delete(u));
+  return p;
+};
+// Account icons: redrawn only when the set changes, so switching between accounts leaves them in place.
+const drawCrumbs = (el, items, login) => {
+  const sig = items.map((x) => x.href).join();
+  if (el.dataset.sig !== sig) {
+    el.dataset.sig = sig;
+    el.innerHTML = items.map((x) => `<a class="ic ${x.org ? 'org' : ''}" href="${esc(x.href)}" title="${esc(x.login)}" aria-label="${esc(x.login)}"><img src="${esc(x.avatarUrl)}" alt=""></a>`).join('');
+  }
+  el.querySelectorAll('a').forEach((a) => {
+    const on = a.title.toLowerCase() === login.toLowerCase();
+    a.classList.toggle('on', on);
+    if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  });
+};
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // ---- banner: a halftone dot sky with soft drifting clouds; the cursor leaves a glowing wake ----
 const banner = (() => {

@@ -17,7 +17,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#141414">
 <link rel="stylesheet" href="/fonts/fonts.css?v=20261223">
-<link rel="stylesheet" href="/style.css?v=20261223k">
+<link rel="stylesheet" href="/style.css?v=20261223n">
 <style>
 .profile img.sq{border-radius:14px}
 .stats.s2{margin-top:0}
@@ -36,8 +36,8 @@
   <nav class="crumbs" id="crumbs"></nav>
 
   <section id="app" class="skeleton">
-    <div class="tabs ptabs" id="ptabs" role="tablist">
-      <button data-p="overview" class="on">Overview</button><button data-p="work">Work</button><button data-p="activity">Activity</button><button data-p="repos">Repositories</button></div>
+    <nav class="tabs ptabs" id="ptabs" aria-label="Organization">
+      <a href="/org" data-p="overview" class="on">Overview</a><a href="/org" data-p="work">Work</a><a href="/org" data-p="activity">Activity</a><a href="/org" data-p="repos">Repositories</a></nav>
     <div class="pane" data-p="overview">
     <div class="stats" id="stats"></div>
     <div class="stats s2" id="stats2"></div>
@@ -65,7 +65,7 @@
   </section>
   <p class="foot2" id="foot"></p>
 </main>
-<script src="/common.js?v=20261223i"></script>
+<script src="/common.js?v=20261223n"></script>
 <script type="text/page">
 let repos = [];
 const stack = (parts) => { const t = parts.reduce((s,p) => s + p.v, 0) || 1;
@@ -111,8 +111,7 @@ function render(s){
   $('link').href = o.url; $('link').textContent = '@' + o.login + (o.description ? ' · ' + o.description : '');
   document.title = `${o.name || o.login} · GitHub`;
   $('meta').innerHTML = [o.location, o.website && `<a href="${esc(o.website)}" target="_blank" rel="noopener">${esc(o.website.replace(/^https?:\/\//,''))}</a>`].filter(Boolean).map(x => `<span>${x.startsWith('<') ? x : esc(x)}</span>`).join('');
-  $('crumbs').innerHTML = [{ login: s.me.login, avatarUrl: s.me.avatarUrl, href: '/', org: false }, ...s.orgNames.map(n => ({ ...n, href: '/org/' + n.login, org: true }))]
-    .map(n => `<a class="ic ${n.org ? 'org' : ''} ${n.login.toLowerCase() === o.login.toLowerCase() ? 'on' : ''}" href="${esc(n.href)}" title="${esc(n.login)}" aria-label="${esc(n.login)}"><img src="${esc(n.avatarUrl)}" alt=""></a>`).join('');
+  drawCrumbs($('crumbs'), [{ login: s.me.login, avatarUrl: s.me.avatarUrl, href: '/', org: false }, ...s.orgNames.map(n => ({ ...n, href: '/org/' + n.login, org: true }))], o.login);
   const t = s.totals;
   $('stats').innerHTML = stat('Repositories', t.repos) + stat('Stars', t.stars.toLocaleString()) + stat('Forks', t.forks.toLocaleString()) + stat('Members', o.members);
   $('stats2').innerHTML = stat('Open PRs', t.openPrs.toLocaleString()) + stat('Open issues', t.openIssues.toLocaleString()) + stat('Teams', o.teams) + stat('Created', new Date(o.createdAt).toLocaleDateString());
@@ -138,33 +137,35 @@ if (!location.pathname.startsWith('/org/')) history.replaceState(null, '', '/org
 const orgName = location.pathname.split('/')[2];
 const paneFromPath = () => { const p = location.pathname.split('/')[3]; return PANES.includes(p) ? p : 'overview'; };
 function showPane(p){
-  document.querySelectorAll('#ptabs button').forEach(b => b.classList.toggle('on', b.dataset.p === p));
+  keepScroll($('app'));
+  document.querySelectorAll('#ptabs a').forEach(a => { const on = a.dataset.p === p; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   document.querySelectorAll('.pane').forEach(el => { el.hidden = el.dataset.p !== p; });
 }
-$('ptabs').addEventListener('click', (e) => {
-  const b = e.target.closest('button'); if (!b) return;
-  showPane(b.dataset.p); history.pushState(null, '', `/org/${orgName}/${b.dataset.p}`);
-});
+document.querySelectorAll('#ptabs a').forEach(a => { a.href = `/org/${orgName}/${a.dataset.p}`; });
 addEventListener('popstate', () => showPane(paneFromPath()));
 showPane(paneFromPath());
 $('q').oninput = drawRepos;
-(async () => {
+async function load(){
   const name = orgName;
+  document.querySelector('.err')?.remove();
   try {
-    const r = await fetch('/api/org?name=' + encodeURIComponent(name));
-    if (!r.ok) throw 0;
-    const o = await r.json();
+    const o = await api('/api/org?name=' + encodeURIComponent(name));
     render(o);
-    // Warm the browser cache for the other pages reachable from here.
+    // Warm the cache for the other pages reachable from here.
     (window.requestIdleCallback || setTimeout)(() => {
-      ['/api/stats?period=week', ...(o.orgNames || []).filter((n) => n.login.toLowerCase() !== name.toLowerCase()).map((n) => '/api/org?name=' + encodeURIComponent(n.login))].forEach((u) => fetch(u).catch(() => {}));
+      ['/api/stats?period=week', ...(o.orgNames || []).filter((n) => n.login.toLowerCase() !== name.toLowerCase()).map((n) => '/api/org?name=' + encodeURIComponent(n.login))].forEach((u) => api(u).catch(() => {}));
     });
-  } catch (e) { console.error(e); document.body.classList.remove('loading'); $('app').classList.remove('skeleton'); $('app').insertAdjacentHTML('afterbegin', '<div class="err">Failed to load organization.</div>'); }
-})();
+  } catch (e) {
+    console.error(e); document.body.classList.remove('loading'); $('app').classList.remove('skeleton');
+    $('app').insertAdjacentHTML('afterbegin', '<div class="err" role="alert">Failed to load organization. <button type="button" class="more">Retry</button></div>');
+    $('app').querySelector('.err .more').onclick = load;
+  }
+}
+load();
 window.SPA_PAGE = { owns: (p) => p.split('/')[2] === orgName && /^\/org\/[^/]+(\/(overview|work|activity|repos))?\/?$/.test(p), nav: (u) => { history.pushState(null, '', u); showPane(paneFromPath()); } };
 </script>
-<script src="/router.js?v=20261223j"></script>
-<script src="/fx.js?v=20261223a"></script>
+<script src="/router.js?v=20261223n"></script>
+<script src="/fx.js?v=20261223n"></script>
 <script src="/fx2.js?v=20261223h"></script>
 </body>
 </html>

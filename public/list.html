@@ -17,7 +17,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#141414">
 <link rel="stylesheet" href="/fonts/fonts.css?v=20261223">
-<link rel="stylesheet" href="/style.css?v=20261223k">
+<link rel="stylesheet" href="/style.css?v=20261223n">
 </head>
 <body class="loading">
 <div id="tip"></div>
@@ -27,11 +27,10 @@
   <div id="loader" role="status" aria-live="polite"><div class="wave" aria-hidden="true"></div><span>Loading GitHub data<b class="dots"></b></span></div>
   <a class="back" href="/overview">← Overview</a>
   <nav class="tabs ptabs rtabs" id="ltabs" aria-label="Profile lists"></nav>
-  <section class="blk" id="lblk" style="margin-top:0"><div class="sb-list" id="llist"></div><div class="sb-more" id="lmore"></div></section>
+  <section class="blk" id="lblk" style="margin-top:0"></section>
 </main>
-<script src="/common.js?v=20261223i"></script>
+<script src="/common.js?v=20261223n"></script>
 <script type="text/page">
-const KIND = '__KIND__';
 const TABS = [['followers', 'Followers'], ['following', 'Following'], ['stars', 'Stars']];
 const n = (v) => Number(v || 0).toLocaleString('en-US');
 const row = {
@@ -39,32 +38,61 @@ const row = {
   stars: (r) => `<a class="ir" href="/repos/${encodeURIComponent(r.name)}"><div class="ib"><div class="it">${esc(r.name)}</div><div class="im">${esc(r.description)}</div><div class="im">${r.lang ? `<span class="dot" style="background:${esc(r.lang.color || '#888')}"></span>${esc(r.lang.name)} · ` : ''}★ ${n(r.stars)} · ${n(r.forks)} forks · ${esc(ago(r.at))}</div></div></a>`,
   gists: (g) => `<a class="ir" href="/gists/${esc(g.id)}"><div class="ib"><div class="it">${esc(g.files[0] || g.id)}</div><div class="im">${esc(g.description)}</div><div class="im">★ ${n(g.stars)} · ${esc(ago(g.at))}</div></div></a>`,
 }; row.following = row.followers;
-const tabs = (counts) => { $('ltabs').innerHTML = TABS.map(([k, l]) => `<a href="/${k}" class="${k === KIND ? 'on' : ''}"${k === KIND ? ' aria-current="page"' : ''}>${l}${counts[k] != null ? `<span class="pill">${n(counts[k])}</span>` : ''}</a>`).join(''); };
-tabs({});
+$('ltabs').innerHTML = TABS.map(([k, l]) => `<a href="/${k}" data-k="${k}">${l}<span class="pill" hidden></span></a>`).join('');
 (async () => {
-  try { const s = await (await fetch('/api/stats?period=week')).json(); tabs({ followers: s.user.followers, following: s.user.following, stars: s.user.stars, gists: s.user.gists }); } catch {}
-})();
-let after = '', busy = false;
-const load = async () => {
-  if (busy) return; busy = true;
-  const L = $('llist'), M = $('lmore');
-  M.innerHTML = '<span class="sb-load">Loading…</span>';
   try {
-    const r = await fetch(`/api/people?kind=${KIND}${after ? '&after=' + encodeURIComponent(after) : ''}`);
-    if (!r.ok) throw 0;
-    const d = await r.json();
-    L.insertAdjacentHTML('beforeend', d.items.map(row[KIND]).join(''));
-    if (!L.children.length) L.innerHTML = '<div class="src-empty">Nothing here yet</div>';
-    after = d.next; M.innerHTML = d.next ? '<button type="button" class="more">Load more</button>' : '';
-  } catch { M.innerHTML = '<span class="sb-load">Failed to load</span>'; }
-  document.body.classList.remove('loading'); busy = false;
+    const s = await api('/api/stats?period=week');
+    $('ltabs').querySelectorAll('a').forEach((a) => { const c = s.user[a.dataset.k], p = a.querySelector('.pill'); if (c != null) { p.textContent = n(c); p.hidden = false; } });
+  } catch {}
+})();
+// One element per list, so a late response only fills its own list and switching back is instant.
+const views = new Map();
+const open = (kind) => {
+  const v = { el: document.createElement('div'), t: Date.now(), bad: false };
+  v.el.innerHTML = '<div class="sb-list"></div><div class="sb-more"></div>';
+  const L = v.el.firstChild, M = v.el.lastChild;
+  let after = '', busy = false;
+  const load = async () => {
+    if (busy) return; busy = true;
+    M.innerHTML = '<span class="sb-load" role="status">Loading…</span>';
+    try {
+      const r = await fetch(`/api/people?kind=${kind}${after ? '&after=' + encodeURIComponent(after) : ''}`);
+      if (!r.ok) throw 0;
+      const d = await r.json();
+      L.insertAdjacentHTML('beforeend', d.items.map(row[kind]).join(''));
+      if (!L.children.length) L.innerHTML = '<div class="src-empty">Nothing here yet</div>';
+      after = d.next; M.innerHTML = d.next ? '<button type="button" class="more">Load more</button>' : '';
+    } catch {
+      if (!L.children.length) v.bad = true;
+      M.innerHTML = '<span class="sb-load">Failed to load</span> <button type="button" class="more">Retry</button>';
+    }
+    document.body.classList.remove('loading'); busy = false;
+  };
+  M.onclick = (e) => { if (e.target.closest('.more')) load(); };
+  load();
+  views.set(kind, v);
+  return v;
 };
-$('lmore').onclick = (e) => { if (e.target.closest('.more')) load(); };
-load();
-window.SPA_PAGE = null;
+const kindFromPath = () => (TABS.find(([k]) => location.pathname.replace(/\/$/, '') === '/' + k) || TABS[0])[0];
+const show = (first) => {
+  const kind = kindFromPath();
+  if (!first) keepScroll($('lblk'));
+  $('ltabs').querySelectorAll('a').forEach((a) => {
+    const on = a.dataset.k === kind;
+    a.classList.toggle('on', on);
+    if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  });
+  document.title = `${TABS.find(([k]) => k === kind)[1]} · GitHub`;
+  let v = views.get(kind);
+  if (!v || v.bad || Date.now() - v.t > 120000) v = open(kind);
+  $('lblk').replaceChildren(v.el);
+};
+addEventListener('popstate', () => show());
+window.SPA_PAGE = { owns: (p) => /^\/(followers|following|stars)\/?$/.test(p), nav: (u) => { history.pushState(null, '', u); show(); } };
+show(true);
 </script>
-<script src="/router.js?v=20261223j"></script>
-<script src="/fx.js?v=20261223a"></script>
+<script src="/router.js?v=20261223n"></script>
+<script src="/fx.js?v=20261223n"></script>
 <script src="/fx2.js?v=20261223h"></script>
 </body>
 </html>

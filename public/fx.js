@@ -38,7 +38,8 @@
   // ---- tab bars: a single underline that slides between tabs; panes fade in on switch ----
   const placeInd = (bar) => {
     const on = $('button.on,a.on', bar), ind = bar._ind;
-    if (!on || !on.offsetWidth) return;
+    if (!on) { ind.style.width = '0'; return; } // a view that belongs to no tab
+    if (!on.offsetWidth) return;
     ind.style.width = on.offsetWidth + 'px';
     ind.style.transform = `translate(${on.offsetLeft}px,${on.offsetTop + on.offsetHeight - 1}px)`;
     if (!ind._ready) requestAnimationFrame(() => requestAnimationFrame(() => { ind._ready = 1; bar.classList.add('ready'); }));
@@ -54,7 +55,7 @@
     upd();
   });
   const nav = () => document.body.classList.add('fx-nav');
-  document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('.ptabs button')) nav(); }, true);
+  document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('.ptabs a')) nav(); }, true);
   addEventListener('popstate', nav);
 
   // ---- reveal-on-scroll, count-up, bar growth ----
@@ -129,7 +130,7 @@
 
   const collect = () => {
     const out = [];
-    $$('#ptabs button[data-p]').forEach((b) => out.push({ g: 'Tabs', t: b.textContent.trim(), h: '', run: () => b.click() }));
+    $$('#ptabs a[data-p]').forEach((b) => out.push({ g: 'Tabs', t: b.textContent.trim(), h: '', run: () => b.click() }));
     $$('#crumbs a').forEach((a) => out.push({ g: 'Accounts', t: a.getAttribute('title') || a.getAttribute('aria-label') || a.pathname, h: a.pathname === '/' ? 'Profile' : 'Organization', run: () => a.click() }));
     const gh = $('#link');
     if (gh && gh.href && !gh.href.endsWith('#')) out.push({ g: 'Links', t: 'Open on GitHub', h: gh.textContent.trim(), run: () => window.open(gh.href, '_blank', 'noopener') });

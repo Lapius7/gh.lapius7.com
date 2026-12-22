@@ -5,7 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>__TITLE__ · GitHub</title>
 <meta name="description" content="__DESC__">
-<meta name="x-sub" content="__SUB__">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Lapius7 · GitHub">
 <meta property="og:title" content="__TITLE__">
@@ -21,7 +20,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#141414">
 <link rel="stylesheet" href="/fonts/fonts.css?v=20261223">
-<link rel="stylesheet" href="/style.css?v=20261223k">
+<link rel="stylesheet" href="/style.css?v=20261223n">
 </head>
 <body class="loading">
 <div class="banner"><canvas id="bn"></canvas></div>
@@ -58,7 +57,7 @@
   </div>
   <div class="err" id="err" hidden>Repository not found</div>
 </main>
-<script src="/common.js?v=20261223i"></script>
+<script src="/common.js?v=20261223n"></script>
 <script type="text/page">
 (async () => {
   // Why a repository owned by someone else is on this site: one row per kind of involvement.
@@ -83,13 +82,11 @@
   if (location.pathname.startsWith('/org-repos/')) history.replaceState(null, '', location.pathname.replace(/^\/org-repos\/([^/]+)\/([^/]+)/, '/org/$1/repos/$2') + location.search + location.hash);
   const p = location.pathname.replace(/^\/org\/([^/]+)\/repos\//, '$1/').replace(/^\/(?:other-)?repos\//, '').split('/').filter(Boolean);
   try {
-    const r = await fetch('/api/repo?name=' + encodeURIComponent(p.join('/')) + (location.pathname.startsWith('/repos/') ? '' : '&full=1'));
-    if (!r.ok) throw 0;
-    const d = await r.json();
+    const d = await api('/api/repo?name=' + encodeURIComponent(p.join('/')) + (location.pathname.startsWith('/repos/') ? '' : '&full=1'));
     $('rname').innerHTML = `<span>${esc(d.owner)}/</span>${esc(d.name)}`;
     $('rdesc').textContent = d.description || '';
     const n = (x) => Number(x).toLocaleString();
-    const base = d.base, SUB = document.querySelector('meta[name=x-sub]').content;
+    const base = d.base;
     $('chips').innerHTML = [
       d.language && `<span class="chip"><i class="dot" style="background:${esc(d.langColor || '#888')}"></i>${esc(d.language)}</span>`,
       `<a class="chip" href="${base}/stars">★ ${n(d.stars)}</a>`, `<a class="chip" href="${base}/forks">⑂ ${n(d.forks)}</a>`,
@@ -129,8 +126,7 @@
       if (hit) return { ref: hit, p: j.slice(hit.length + 1) };
       return rest.length ? { ref: rest[0], p: rest.slice(1).join('/') } : { ref: d.defaultBranch, p: '' };
     };
-    const special = (r) => { const w = lc(r[0]); return !REFS.some((b) => r.join('/') === b || r.join('/').startsWith(b + '/')) && r.length >= 2 && ((['pull', 'pulls', 'issue', 'issues'].includes(w) && /^\d+$/.test(r[1])) || (['commit', 'commits'].includes(w) && /^[0-9a-f]{7,40}$/i.test(r[1]))); };
-    const SUBW = ['issue', 'issues', 'star', 'stars', 'stargazers', 'fork', 'forks', 'license', 'licence'];
+    const SUBS = { issue: 'issues', issues: 'issues', star: 'stars', stars: 'stars', stargazers: 'stars', fork: 'forks', forks: 'forks', license: 'license', licence: 'license' };
     const lc = (x) => (x || '').toLowerCase();
     // path after /repos/ -> segments following the repo name (null when the URL is for another repo)
     // /org/<owner>/repos/ and /other-repos/ addresses carry the owner; /repos/ ones don't.
@@ -148,12 +144,24 @@
       if (lc(ps[0]) === lc(d.name)) return ps.slice(1);
       return null;
     };
+    // what the URL shows (branch and tag names win over page words, like resolveRepo() on the server)
+    const pageOf = (path) => {
+      const r = restOf(path) || [], j = r.join('/'), w = lc(r[0]);
+      if (!REFS.some((b) => j === b || j.startsWith(b + '/'))) {
+        const part = lc(r[2]);
+        if (['pull', 'pulls', 'issue', 'issues'].includes(w) && /^\d{1,7}$/.test(r[1] || '') && (r.length === 2 || (r.length === 3 && ['files', 'commits'].includes(part)))) return { sub: 'thread', tab: 'issues', n: r[1], part, key: 'thread:' + r[1] };
+        if ((w === 'commit' || w === 'commits') && r.length === 2 && /^[0-9a-f]{7,40}$/i.test(r[1])) return { sub: 'commit', tab: null, sha: r[1], key: 'commit:' + lc(r[1]) };
+        if (r.length === 1 && Object.hasOwn(SUBS, w)) return { sub: SUBS[w], tab: SUBS[w], key: SUBS[w] };
+      }
+      return { sub: '', tab: '', key: '' };
+    };
     const parseLoc = () => {
       const { ref, p } = splitRef(restOf(location.pathname) || []);
       const m = /^#L(\d+)(?:-L?(\d+))?$/.exec(location.hash);
       return { ref, p, a: m ? +m[1] : 0, b: m ? +(m[2] || m[1]) : 0 };
     };
     let curDir = null, openPath = null, flt = '', seq = 0;
+    const files = new Map(); // fetched file contents, keyed by ref and path
     const markActive = () => document.querySelectorAll('#files .fr').forEach((a) => a.classList.toggle('on', a.dataset.p === openPath));
     const drawList = () => {
       const q = flt.trim().toLowerCase(), nm = (t) => t.p.split('/').pop();
@@ -194,7 +202,7 @@
     };
     const wrapPref = () => { try { return localStorage.getItem('srcwrap') === '1'; } catch { return false; } };
     const hideViewer = () => { seq++; openPath = null; $('srcwrap').classList.remove('open'); $('viewer').hidden = true; $('viewer').innerHTML = ''; markActive(); };
-    const open = async (p, a, b, jump) => {
+    const open = async (p, a, b, jump, still) => {
       openPath = p; markActive();
       const v = $('viewer'), tok = ++seq, name = p.split('/').pop(), dirp = p.includes('/') ? p.slice(0, p.lastIndexOf('/') + 1) : '';
       const lang = EXT[extOf(p)], ghUrl = `${d.url}/blob/${encRef(curRef)}/${enc(p)}`;
@@ -204,10 +212,17 @@
       $('srcwrap').classList.add('open');
       v.hidden = false;
       v.innerHTML = head('Loading…') + '<div class="v-state">Loading…</div>';
-      const reveal = () => v.scrollIntoView({ behavior: jump ? 'instant' : 'smooth', block: jump || fresh ? 'start' : 'nearest' });
-      let f;
-      try { f = await (await fetch(`/api/repo-file?name=${encodeURIComponent(full)}&path=${encodeURIComponent(p)}&ref=${encodeURIComponent(curRef)}`)).json(); }
-      catch { if (tok === seq) v.innerHTML = head('') + '<div class="v-state">Failed to load</div>'; return; }
+      const reveal = () => still || v.scrollIntoView({ behavior: jump ? 'instant' : 'smooth', block: jump || fresh ? 'start' : 'nearest' });
+      const fk = curRef + ':' + p;
+      let f = files.get(fk);
+      try { if (!f) { const r = await fetch(`/api/repo-file?name=${encodeURIComponent(full)}&path=${encodeURIComponent(p)}&ref=${encodeURIComponent(curRef)}`); if (!r.ok) throw 0; f = await r.json(); files.set(fk, f); } }
+      catch {
+        if (tok !== seq) return;
+        v.innerHTML = head('') + '<div class="v-state">Failed to load · <button type="button" class="more">Retry</button></div>';
+        v.querySelector('.v-state .more').onclick = () => open(p, a, b, jump, still);
+        v.querySelector('[data-a="close"]').onclick = () => { history.pushState(null, '', href(curDir)); hideViewer(); };
+        return;
+      }
       if (tok !== seq) return;
       if (f.text == null) {
         v.innerHTML = head(fmt(f.size)) + (IMG.test(p) ? `<div class="v-img"><img src="${esc(rawUrl)}" alt="${esc(name)}"></div>` : `<div class="v-state">Binary or large file (${fmt(f.size)}). <a href="${esc(ghUrl)}" target="_blank" rel="noopener">View on GitHub ↗</a></div>`);
@@ -259,7 +274,7 @@
       let t = null;
       if (ref === d.defaultBranch) t = { tree: d.tree, treeCut: d.treeCut };
       else {
-        $('files').innerHTML = '<div class="src-empty">Loading…</div>';
+        curDir = null; $('files').innerHTML = '<div class="src-empty">Loading…</div>';
         try { const r = await fetch(`/api/repo-tree?name=${encodeURIComponent(full)}&ref=${encodeURIComponent(ref)}`); if (r.ok) t = await r.json(); } catch {}
       }
       if (my !== refSeq) return false;
@@ -268,132 +283,233 @@
       if (refBad) $('files').innerHTML = '<div class="src-empty">Branch or tag not found</div>';
       return true;
     };
-    const route = async (first) => {
+    // ---- sub pages: one element per URL, so a late response only ever fills its own view ----
+    const blk = $('subBlk');
+    const n_ = (x) => Number(x).toLocaleString();
+    const getX = async (kind, q) => { const r = await fetch(`/api/repo-extra?name=${encodeURIComponent(full)}&kind=${kind}${q || ''}`); if (!r.ok) throw r.status; return r.json(); };
+    const get = async (path) => { const r = await fetch(path); if (!r.ok) throw r.status; return r.json(); };
+    const loading = '<div class="src"><div class="src-empty" role="status">Loading…</div></div>';
+    const fail = (el, text, retry) => {
+      el.innerHTML = `<div class="src"><div class="src-empty">${text}${retry ? ' · <button type="button" class="more">Retry</button>' : ''}</div></div>`;
+      if (retry) el.querySelector('.more').onclick = retry;
+    };
+    const views = new Map(); // key -> { el, t, bad }
+    let cur = null; // key of the view on screen ('' = Code)
+    const title = (key, extra) => { if (cur === key) document.title = `${d.owner}/${d.name}${extra ? ' · ' + extra : ''} · GitHub`; };
+    const SVC = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z"/></svg>';
+    const list = (box, v, kind, q, row, empty, cls) => {
+      let page = 1, busy = false;
+      box.innerHTML = `<div class="sb-list ${cls}"></div><div class="sb-more"></div>`;
+      const L = box.firstChild, M = box.lastChild;
+      const load = async () => {
+        if (busy) return; busy = true;
+        M.innerHTML = '<span class="sb-load" role="status">Loading…</span>';
+        try {
+          const r = await getX(kind, `&page=${page}${q}`);
+          L.insertAdjacentHTML('beforeend', r.items.map(row).join(''));
+          if (!L.children.length) L.innerHTML = `<div class="src-empty">${empty}</div>`;
+          M.innerHTML = r.more ? '<button type="button" class="more">Load more</button>' : '';
+          page++;
+        } catch {
+          if (page === 1) v.bad = true;
+          M.innerHTML = `<span class="sb-load">Failed to load · <a href="${esc(d.url)}/${kind === 'stars' ? 'stargazers' : kind}" target="_blank" rel="noopener">View on GitHub ↗</a></span> <button type="button" class="more">Retry</button>`;
+        }
+        busy = false;
+      };
+      M.onclick = (e) => { if (e.target.closest('.more')) load(); };
+      load();
+    };
+    const head = (t, ctl) => `<div class="sb-head"><h2>${t}</h2>${ctl || ''}</div>`;
+    const A = (u) => `<img class="th-av" src="${esc(u.avatar)}${u.avatar ? '&s=48' : ''}" alt="" loading="lazy">`;
+    const ROLE = { OWNER: 'Owner', MEMBER: 'Member', COLLABORATOR: 'Collaborator', CONTRIBUTOR: 'Contributor' };
+    const role = (a) => (ROLE[a] ? `<span class="th-role">${ROLE[a]}</span>` : '');
+    const labelsOf = (l) => l.map((x) => `<span class="lb" style="--c:#${esc(x.color)}">${esc(x.name)}</span>`).join('');
+    const dline = (l) => { const c = l[0] === '+' ? 'a' : l[0] === '-' ? 'd' : l.startsWith('@@') ? 'h' : ''; return `<div class="dl ${c}">${esc(l) || ' '}</div>`; };
+    const diffs = (files, cut) => {
+      const tot = files.reduce((s, f) => [s[0] + f.add, s[1] + f.del], [0, 0]);
+      const rows = files.map((f) => `<details class="df"${files.length <= 12 ? ' open' : ''}><summary><span class="df-n">${esc(f.prev ? f.prev + ' → ' : '')}${esc(f.name)}</span><span class="df-s"><b class="pa">+${f.add}</b> <b class="pd">−${f.del}</b></span></summary>${f.patch ? `<div class="dp">${f.patch.split('\n').map(dline).join('')}</div>` : `<div class="src-empty">${f.status === 'renamed' ? 'Renamed without changes' : 'No text diff (binary or too large)'} · <a href="${esc(f.blob)}" target="_blank" rel="noopener">View on GitHub ↗</a></div>`}</details>`).join('');
+      return `<div class="df-sum"><b>${files.length}${cut ? '+' : ''}</b> files changed · <b class="pa">+${tot[0]}</b> <b class="pd">−${tot[1]}</b></div>${rows}${cut ? '<p class="th-note">Showing the first files only.</p>' : ''}`;
+    };
+    const stateOf = (t) => (t.merged ? ['merged', 'Merged'] : t.draft ? ['draft', 'Draft'] : t.state === 'open' ? ['open', 'Open'] : [t.kind === 'pull' ? 'closed' : (t.reason === 'not_planned' ? 'closed' : 'done'), t.kind === 'issue' && t.reason !== 'not_planned' ? 'Closed' : 'Closed']);
+    const card = (u, at, body, extra) => `<div class="th-card">${A(u)}<div class="th-box"><div class="th-hd"><a href="${esc(u.url)}" target="_blank" rel="noopener"><b>${esc(u.login)}</b></a>${extra || ''}<span class="th-at">${ago(at)}</span></div><div class="md th-body">${body || '<p class="th-none">No description provided.</p>'}</div></div></div>`;
+    const REVS = { APPROVED: ['ok', 'approved these changes'], CHANGES_REQUESTED: ['no', 'requested changes'], COMMENTED: ['', 'reviewed'], DISMISSED: ['', 'review dismissed'] };
+    const tl = (e) => {
+      if (e.k === 'c') return card(e.user, e.at, e.body, role(e.assoc));
+      const [cls, txt] = REVS[e.state] || ['', 'reviewed'];
+      const inl = e.inline.map((c) => `<div class="th-inl"><div class="th-ip">${esc(c.path)}${c.line ? ':' + c.line : ''}</div><div class="th-hd"><b>${esc(c.user.login)}</b></div><div class="md th-body">${c.body}</div></div>`).join('');
+      return `<div class="th-card">${A(e.user)}<div class="th-box"><div class="th-hd"><a href="${esc(e.user.url)}" target="_blank" rel="noopener"><b>${esc(e.user.login)}</b></a><span class="th-rv ${cls}">${txt}</span><span class="th-at">${ago(e.at)}</span></div>${e.body ? `<div class="md th-body">${e.body}</div>` : ''}${inl}</div></div>`;
+    };
+    const openThread = (v, pg) => {
+      let t = null, want = pg.part, root = '';
+      const parts = new Map();
+      v.el.innerHTML = loading;
+      const partOf = (part) => {
+        let el = parts.get(part);
+        if (el) return el;
+        el = document.createElement('div');
+        parts.set(part, el);
+        const run = async () => {
+          try {
+            if (!part) {
+              const meta = [t.labels.length && `<div class="th-row"><span>Labels</span>${labelsOf(t.labels)}</div>`, t.assignees.length && `<div class="th-row"><span>Assignees</span>${t.assignees.map((u) => `<a href="${esc(u.url)}" target="_blank" rel="noopener">${esc(u.login)}</a>`).join(', ')}</div>`, t.milestone && `<div class="th-row"><span>Milestone</span>${esc(t.milestone)}</div>`, pr && `<div class="th-row"><span>Changes</span><b class="pa">+${t.info.additions}</b> <b class="pd">−${t.info.deletions}</b> in ${t.info.files} files</div>`].filter(Boolean).join('');
+              el.innerHTML = `${meta ? `<div class="th-meta2">${meta}</div>` : ''}<div class="th-tl">${card(t.author, t.at, t.body, role(t.assoc))}${t.timeline.map(tl).join('')}</div>${t.commentsCut ? '<p class="th-note">Showing the first 100 comments. <a href="' + esc(t.url) + '" target="_blank" rel="noopener">See the rest on GitHub ↗</a></p>' : ''}`;
+              return;
+            }
+            el.innerHTML = loading;
+            const r = await get(`/api/repo-thread?name=${encodeURIComponent(full)}&n=${t.n}&part=${part}`);
+            el.innerHTML = part === 'files' ? diffs(r.files, t.info.files > 100)
+              : `<div class="sb-list rows">${r.commits.map((c) => `<a class="ir" href="${base}/commit/${esc(c.sha)}"><div class="ib"><div class="it">${esc(c.msg)}</div><div class="is">${esc(c.author)} · ${ago(c.at)}</div></div><span class="ic">${esc(c.sha.slice(0, 7))}</span></a>`).join('') || '<div class="src-empty">No commits</div>'}</div>`;
+          } catch { fail(el, 'Failed to load', run); }
+        };
+        run();
+        return el;
+      };
+      v.show = (part) => {
+        want = part;
+        if (!t) return;
+        const pr = t.kind === 'pull', k = pr ? part : '';
+        v.el.querySelectorAll('.th-tabs a').forEach((a) => {
+          const on = a.dataset.part === k;
+          a.classList.toggle('on', on);
+          if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+        });
+        v.el.querySelector('.th-part').replaceChildren(partOf(k));
+        title(pg.key, `${t.title} (#${t.n})`);
+      };
+      const run = async () => {
+        v.el.innerHTML = loading;
+        try {
+          t = await get(`/api/repo-thread?name=${encodeURIComponent(full)}&n=${encodeURIComponent(pg.n)}`);
+          const [sc, sl] = stateOf(t), pr = t.kind === 'pull';
+          root = `${base}/${pr ? 'pull' : 'issues'}/${t.n}`;
+          v.el.innerHTML = `<div class="th-top"><h2 class="th-title">${esc(t.title)} <span class="th-num">#${t.n}</span></h2><div class="th-sub"><span class="th-st ${sc}">${sl}</span><span>${pr && t.merged ? `<b>${esc((t.mergedBy || t.author).login)}</b> merged ${ago(t.mergedAt)}` : `<b>${esc(t.author.login)}</b> opened ${ago(t.at)}`}${pr ? ` · <code>${esc(t.info.head)}</code> → <code>${esc(t.info.base)}</code>` : ''}</span><a class="th-gh" href="${esc(t.url)}" target="_blank" rel="noopener">GitHub ↗</a></div></div>` + (pr ? `<nav class="th-tabs" aria-label="Pull request"><a href="${root}" data-part="">Conversation<span class="pill">${n_(t.commentsCount)}</span></a><a href="${root}/commits" data-part="commits">Commits<span class="pill">${t.info.commits}</span></a><a href="${root}/files" data-part="files">Files changed<span class="pill">${t.info.files}</span></a></nav>` : '') + '<div class="th-part"></div>';
+          v.show(want);
+        } catch (e) {
+          v.bad = true; title(pg.key, '#' + pg.n);
+          fail(v.el, e === 404 ? 'Not found' : 'Failed to load', run);
+        }
+      };
+      run();
+    };
+    const openCommit = (v, pg) => {
+      const run = async () => {
+        v.el.innerHTML = loading;
+        try {
+          const c = await get(`/api/repo-commit?name=${encodeURIComponent(full)}&sha=${encodeURIComponent(pg.sha)}`);
+          const [head, ...rest] = c.msg.split('\n');
+          v.el.innerHTML = `<div class="th-top"><h2 class="th-title">${esc(head)}</h2></div>${rest.join('\n').trim() ? `<pre class="th-msg">${esc(rest.join('\n').trim())}</pre>` : ''}<div class="th-meta">${c.author.login !== 'ghost' ? A(c.author) : ''}<span><b>${esc(c.author.login !== 'ghost' ? c.author.login : c.authorName)}</b> committed ${ago(c.at)}</span><code class="th-sha">${esc(c.sha.slice(0, 7))}</code>${c.parents.map((p) => `<a class="th-par" href="${base}/commit/${esc(p)}">parent ${esc(p.slice(0, 7))}</a>`).join('')}<a class="th-gh" href="${esc(c.url)}" target="_blank" rel="noopener">GitHub ↗</a></div>${diffs(c.files, c.filesCut)}`;
+          v.title = `${head} (${c.sha.slice(0, 7)})`;
+          title(pg.key, v.title);
+        } catch (e) {
+          v.bad = true; title(pg.key, pg.sha.slice(0, 7));
+          fail(v.el, e === 404 ? 'Commit not found' : 'Failed to load', run);
+        }
+      };
+      v.show = () => title(pg.key, v.title);
+      run();
+    };
+    const openIssues = (v) => {
+      v.el.innerHTML = head('Issues and pull requests', '<div class="seg" role="group" aria-label="State"><button type="button" data-s="open" aria-pressed="true">Open</button><button type="button" data-s="closed" aria-pressed="false">Closed</button></div>') + '<div class="sb-states"></div>';
+      const row = (i) => `<a class="ir" href="${base}/${i.pr ? 'pull' : 'issues'}/${i.n}"><span class="ist ${i.pr ? 'pr ' : ''}${i.merged ? 'merged' : i.state}" role="img" aria-label="${i.pr ? 'Pull request, ' : 'Issue, '}${i.merged ? 'merged' : i.state}"></span><div class="ib"><div class="it">${esc(i.title)}${i.labels.map((l) => `<span class="lb" style="--c:#${l.color}">${esc(l.name)}</span>`).join('')}</div><div class="is">#${i.n} ${i.state === 'open' ? 'opened ' + ago(i.at) : (i.merged ? 'merged ' : 'closed ') + ago(i.closedAt || i.at)} by ${esc(i.author)}${i.pr ? ' · pull request' : ''}</div></div>${i.comments ? `<span class="ic">${SVC}${i.comments}</span>` : ''}</a>`;
+      const box = v.el.querySelector('.sb-states'), made = new Map();
+      const pick = (st) => {
+        let el = made.get(st);
+        if (!el) {
+          el = document.createElement('div'); made.set(st, el);
+          list(el, v, 'issues', '&state=' + st, row, `No ${st} issues`, 'rows');
+        }
+        box.replaceChildren(el);
+      };
+      v.el.querySelector('.seg').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; keepScroll(v.el); v.el.querySelectorAll('.seg button').forEach((x) => x.setAttribute('aria-pressed', x === b)); pick(b.dataset.s); };
+      pick('open');
+    };
+    const openPeople = (v, kind) => {
+      v.el.innerHTML = head(`${kind === 'stars' ? 'Stargazers' : 'Forks'} <span class="pill">${n(kind === 'stars' ? d.stars : d.forks)}</span>`) + '<div></div>';
+      if (kind === 'stars') list(v.el.lastChild, v, 'stars', '', (u) => `<a class="sg" href="${esc(u.url)}" target="_blank" rel="noopener"><img src="${esc(u.avatar)}&s=72" alt="" loading="lazy"><span class="sgt"><b>${esc(u.login)}</b><span>starred ${ago(u.at)}</span></span></a>`, 'No stars yet', 'grid');
+      else list(v.el.lastChild, v, 'forks', '', (f) => `<a class="ir" ${f.owner === 'Lapius7' ? repoAttr(f.url) : `href="${esc(f.url)}" target="_blank" rel="noopener"`}><img class="fa" src="${esc(f.avatar)}&s=72" alt="" loading="lazy"><div class="ib"><div class="it">${esc(f.full)}</div><div class="is">${esc(f.description) || 'No description'}</div></div><span class="ic">★ ${n(f.stars)} · ${ago(f.at)}</span></a>`, 'No forks yet', 'rows');
+    };
+    const openLicense = (v) => {
+      const el = v.el;
+      const run = async () => {
+        el.innerHTML = head('License') + loading;
+        try {
+          const L = await getX('license');
+            const col = (t, c, a) => `<div class="lc ${c}"><h3>${t}</h3><ul>${a.length ? a.map((k) => `<li>${esc(k.replace(/-/g, ' ').replace(/^./, (x) => x.toUpperCase()))}</li>`).join('') : '<li class="none">—</li>'}</ul></div>`;
+            const lines = L.body.replace(/\n$/, '').split('\n');
+            el.innerHTML = `<div class="sb-head"><h2>License</h2></div><div class="lic"><div class="lic-top"><b>${esc(L.name)}</b>${L.spdx ? `<span class="chip">${esc(L.spdx)}</span>` : ''}</div>${L.description ? `<p class="lic-d">${esc(L.description)}</p>` : ''}${L.permissions.length + L.conditions.length + L.limitations.length ? `<div class="lic-cols">${col('Permissions', 'p', L.permissions)}${col('Conditions', 'c', L.conditions)}${col('Limitations', 'l', L.limitations)}</div>` : ''}</div><div class="viewer"><div class="v-head"><div class="v-title"><b>${esc(L.file)}</b></div><div class="v-meta">${lines.length} lines · ${fmt(L.size)}</div><div class="v-acts"><a href="${esc(L.url)}" target="_blank" rel="noopener">GitHub ↗</a></div></div><div class="code wrap" role="region" aria-label="${esc(L.file)}" tabindex="0">${lines.map((l, i) => `<div class="l"><span class="n" data-n="${i + 1}"></span><span class="c">${esc(l)}</span></div>`).join('')}</div></div>`;
+        } catch (e) {
+          v.bad = true;
+          fail(el, e === 404 && !d.license ? 'No license file in this repository' : 'Failed to load', run);
+          el.insertAdjacentHTML('afterbegin', head('License'));
+        }
+      };
+      run();
+    };
+    const showSub = (pg, first) => {
+      let v = views.get(pg.key);
+      if (!v || v.bad || Date.now() - v.t > 120000) {
+        v = { el: document.createElement('div'), t: Date.now(), bad: false };
+        v.el.className = 'view';
+        views.set(pg.key, v);
+        if (pg.sub === 'thread') openThread(v, pg);
+        else if (pg.sub === 'commit') openCommit(v, pg);
+        else if (pg.sub === 'issues') openIssues(v);
+        else if (pg.sub === 'license') openLicense(v);
+        else openPeople(v, pg.sub);
+      }
+      // (on page load the server's title is already right, so it is left alone until the data is in)
+      const name = { issues: 'Issues', stars: 'Stargazers', forks: 'Forks', license: 'License' }[pg.sub] || v.title;
+      if (name) title(pg.key, name); else if (!first) title(pg.key, pg.n ? '#' + pg.n : pg.sha.slice(0, 7));
+      blk.replaceChildren(v.el);
+      if (v.show) v.show(pg.part);
+    };
+
+    $('rtabs').innerHTML = [['', 'Code', ''], ['issues', 'Issues', d.issues], ['stars', 'Stars', d.stars], ['forks', 'Forks', d.forks], ['license', 'License', '']]
+      .map(([k, l, c]) => `<a href="${base}${k ? '/' + k : ''}" data-k="${k}">${l}${c !== '' ? `<span class="pill">${n(c)}</span>` : ''}</a>`).join('');
+    const setTab = (tab) => $('rtabs').querySelectorAll('a').forEach((a) => {
+      const on = a.dataset.k === tab;
+      a.classList.toggle('on', on);
+      if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    });
+
+    // mode: 'first' (page load), 'nav' (link), 'pop' (back / forward)
+    const route = async (mode) => {
+      const pg = pageOf(location.pathname), was = cur;
+      if (mode !== 'first') keepScroll($('app'));
+      cur = pg.key;
+      setTab(pg.tab);
+      $('app').classList.toggle('sub', !!pg.sub);
+      blk.hidden = !pg.sub;
+      if (pg.sub) {
+        refSeq++; hideViewer();
+        showSub(pg, mode === 'first');
+        // opening a detail from far down a list: bring the tab row back into view
+        const top = $('rtabs').getBoundingClientRect().top;
+        if (mode === 'nav' && was !== pg.key && (pg.sub === 'thread' || pg.sub === 'commit') && top < 0) scrollTo(0, scrollY + top - 16);
+        return;
+      }
       const { ref, p, a, b } = parseLoc();
-      document.title = `${d.owner}/${d.name}${p ? ' · ' + p : ''} · GitHub`;
-      if (ref !== curRef) { hideViewer(); if (!(await setRef(ref)) || refBad) return; }
+      title('', p);
+      if (ref !== curRef) { hideViewer(); if (!(await setRef(ref)) || refBad || cur !== '') return; }
+      else refSeq++;
       if (!p || dirs.has(p)) { go(p); hideViewer(); return; }
       if (!tree.some((t) => t.p === p)) { history.replaceState(null, '', href('')); go(''); hideViewer(); return; }
       go(p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
-      open(p, a, b, first);
+      open(p, a, b, mode === 'first', mode === 'pop');
     };
     $('refSel').onchange = (e) => nav(href(openPath || curDir || '', e.target.value));
-    const nav = (u) => { history.pushState(null, '', u); route(false); };
+    const nav = (u) => { history.pushState(null, '', u); route('nav'); };
     const onLink = (e) => {
       const a = e.target.closest('a[href]');
       if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target) return;
       e.preventDefault(); nav(a.getAttribute('href'));
     };
-    if (!SUB) {
-      $('files').addEventListener('click', onLink); $('crumb').addEventListener('click', onLink);
-      addEventListener('popstate', () => route(false));
-    }
-    window.SPA_PAGE = { owns: (path) => { const r = !SUB && restOf(path); return !!r && !(r.length === 1 && SUBW.includes(lc(r[0]))) && !special(r); }, nav };
+    $('files').addEventListener('click', onLink); $('crumb').addEventListener('click', onLink);
+    addEventListener('popstate', () => route('pop'));
+    window.SPA_PAGE = { owns: (path) => !!restOf(path), nav };
     addEventListener('keydown', (e) => { if (e.key === 'Escape' && openPath && !document.querySelector('#cmdk.open') && !['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) { history.pushState(null, '', href(curDir)); hideViewer(); } });
-    const TAB = SUB === 'thread' ? 'issues' : SUB;
-    $('rtabs').innerHTML = [['', 'Code', ''], ['issues', 'Issues', d.issues], ['stars', 'Stars', d.stars], ['forks', 'Forks', d.forks], ['license', 'License', '']]
-      .map(([k, l, c]) => `<a href="${base}${k ? '/' + k : ''}" class="${k === TAB ? 'on' : ''}"${k === TAB ? ' aria-current="page"' : ''}>${l}${c !== '' ? `<span class="pill">${n(c)}</span>` : ''}</a>`).join('');
     $('app').hidden = false;
-    if (SUB) {
-      $('app').classList.add('sub'); $('subBlk').hidden = false;
-      const blk = $('subBlk');
-      const getX = async (kind, q) => { const r = await fetch(`/api/repo-extra?name=${encodeURIComponent(full)}&kind=${kind}${q || ''}`); if (!r.ok) throw 0; return r.json(); };
-      const SVC = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z"/></svg>';
-      const list = (kind, q, row, empty, cls) => {
-        let page = 1, gen = 0;
-        const L = blk.querySelector('.sb-list'), M = blk.querySelector('.sb-more');
-        L.classList.add(cls);
-        const load = async (reset) => {
-          const g = ++gen;
-          if (reset) { page = 1; L.innerHTML = ''; }
-          M.innerHTML = '<span class="sb-load">Loading…</span>';
-          try {
-            const r = await getX(kind, `&page=${page}${q()}`);
-            if (g !== gen) return;
-            L.insertAdjacentHTML('beforeend', r.items.map(row).join(''));
-            if (!L.children.length) L.innerHTML = `<div class="src-empty">${empty()}</div>`;
-            M.innerHTML = r.more ? '<button type="button" class="more">Load more</button>' : '';
-            page++;
-          } catch { if (g === gen) M.innerHTML = `<span class="sb-load">Failed to load · <a href="${esc(d.url)}/${kind === 'stars' ? 'stargazers' : kind}" target="_blank" rel="noopener">View on GitHub ↗</a></span>`; }
-        };
-        M.onclick = (e) => { if (e.target.closest('.more')) load(); };
-        return load;
-      };
-      const shell = (title, ctl) => { blk.innerHTML = `<div class="sb-head"><h2>${title}</h2>${ctl || ''}</div><div class="sb-list"></div><div class="sb-more"></div>`; };
-      if (SUB === 'thread' || SUB === 'commit') {
-      const n_ = (x) => Number(x).toLocaleString();
-      const parts = restOf(location.pathname) || [];
-      const A = (u) => `<img class="th-av" src="${esc(u.avatar)}${u.avatar ? '&s=48' : ''}" alt="" loading="lazy">`;
-      const ROLE = { OWNER: 'Owner', MEMBER: 'Member', COLLABORATOR: 'Collaborator', CONTRIBUTOR: 'Contributor' };
-      const role = (a) => (ROLE[a] ? `<span class="th-role">${ROLE[a]}</span>` : '');
-      const labelsOf = (l) => l.map((x) => `<span class="lb" style="--c:#${esc(x.color)}">${esc(x.name)}</span>`).join('');
-      const dline = (l) => { const c = l[0] === '+' ? 'a' : l[0] === '-' ? 'd' : l.startsWith('@@') ? 'h' : ''; return `<div class="dl ${c}">${esc(l) || ' '}</div>`; };
-      const diffs = (files, cut) => {
-        const tot = files.reduce((s, f) => [s[0] + f.add, s[1] + f.del], [0, 0]);
-        const rows = files.map((f) => `<details class="df"${files.length <= 12 ? ' open' : ''}><summary><span class="df-n">${esc(f.prev ? f.prev + ' → ' : '')}${esc(f.name)}</span><span class="df-s"><b class="pa">+${f.add}</b> <b class="pd">−${f.del}</b></span></summary>${f.patch ? `<div class="dp">${f.patch.split('\n').map(dline).join('')}</div>` : `<div class="src-empty">${f.status === 'renamed' ? 'Renamed without changes' : 'No text diff (binary or too large)'} · <a href="${esc(f.blob)}" target="_blank" rel="noopener">View on GitHub ↗</a></div>`}</details>`).join('');
-        return `<div class="df-sum"><b>${files.length}${cut ? '+' : ''}</b> files changed · <b class="pa">+${tot[0]}</b> <b class="pd">−${tot[1]}</b></div>${rows}${cut ? '<p class="th-note">Showing the first files only.</p>' : ''}`;
-      };
-      const get = async (path) => { const r = await fetch(path); if (!r.ok) throw 0; return r.json(); };
-      const fail = (t) => { blk.innerHTML = `<div class="src"><div class="src-empty">${t}</div></div>`; };
-      const stateOf = (t) => (t.merged ? ['merged', 'Merged'] : t.draft ? ['draft', 'Draft'] : t.state === 'open' ? ['open', 'Open'] : [t.kind === 'pull' ? 'closed' : (t.reason === 'not_planned' ? 'closed' : 'done'), t.kind === 'issue' && t.reason !== 'not_planned' ? 'Closed' : 'Closed']);
-      const card = (u, at, body, extra) => `<div class="th-card">${A(u)}<div class="th-box"><div class="th-hd"><a href="${esc(u.url)}" target="_blank" rel="noopener"><b>${esc(u.login)}</b></a>${extra || ''}<span class="th-at">${ago(at)}</span></div><div class="md th-body">${body || '<p class="th-none">No description provided.</p>'}</div></div></div>`;
-      const REVS = { APPROVED: ['ok', 'approved these changes'], CHANGES_REQUESTED: ['no', 'requested changes'], COMMENTED: ['', 'reviewed'], DISMISSED: ['', 'review dismissed'] };
-      const tl = (e) => {
-        if (e.k === 'c') return card(e.user, e.at, e.body, role(e.assoc));
-        const [cls, txt] = REVS[e.state] || ['', 'reviewed'];
-        const inl = e.inline.map((c) => `<div class="th-inl"><div class="th-ip">${esc(c.path)}${c.line ? ':' + c.line : ''}</div><div class="th-hd"><b>${esc(c.user.login)}</b></div><div class="md th-body">${c.body}</div></div>`).join('');
-        return `<div class="th-card">${A(e.user)}<div class="th-box"><div class="th-hd"><a href="${esc(e.user.url)}" target="_blank" rel="noopener"><b>${esc(e.user.login)}</b></a><span class="th-rv ${cls}">${txt}</span><span class="th-at">${ago(e.at)}</span></div>${e.body ? `<div class="md th-body">${e.body}</div>` : ''}${inl}</div></div>`;
-      };
-      (async () => {
-        try {
-          if (SUB === 'commit') {
-            const c = await get(`/api/repo-commit?name=${encodeURIComponent(full)}&sha=${encodeURIComponent(parts[1])}`);
-            const [head, ...rest] = c.msg.split('\n');
-            blk.innerHTML = `<div class="th-top"><h2 class="th-title">${esc(head)}</h2></div>${rest.join('\n').trim() ? `<pre class="th-msg">${esc(rest.join('\n').trim())}</pre>` : ''}<div class="th-meta">${c.author.login !== 'ghost' ? A(c.author) : ''}<span><b>${esc(c.author.login !== 'ghost' ? c.author.login : c.authorName)}</b> committed ${ago(c.at)}</span><code class="th-sha">${esc(c.sha.slice(0, 7))}</code>${c.parents.map((p) => `<a class="th-par" href="${base}/commit/${esc(p)}">parent ${esc(p.slice(0, 7))}</a>`).join('')}<a class="th-gh" href="${esc(c.url)}" target="_blank" rel="noopener">GitHub ↗</a></div>${diffs(c.files, c.filesCut)}`;
-            return;
-          }
-          const n = parts[1], part = (parts[2] || '').toLowerCase();
-          const t = await get(`/api/repo-thread?name=${encodeURIComponent(full)}&n=${encodeURIComponent(n)}`);
-          const [sc, sl] = stateOf(t), pr = t.kind === 'pull', root = `${base}/${pr ? 'pull' : 'issues'}/${t.n}`;
-          let tabs = '', main = '';
-          if (pr) {
-            tabs = `<nav class="th-tabs"><a href="${root}" class="${part ? '' : 'on'}">Conversation<span class="pill">${n_(t.commentsCount)}</span></a><a href="${root}/commits" class="${part === 'commits' ? 'on' : ''}">Commits<span class="pill">${t.info.commits}</span></a><a href="${root}/files" class="${part === 'files' ? 'on' : ''}">Files changed<span class="pill">${t.info.files}</span></a></nav>`;
-          }
-          const hd = `<div class="th-top"><h2 class="th-title">${esc(t.title)} <span class="th-num">#${t.n}</span></h2><div class="th-sub"><span class="th-st ${sc}">${sl}</span><span>${pr && t.merged ? `<b>${esc((t.mergedBy || t.author).login)}</b> merged ${ago(t.mergedAt)}` : `<b>${esc(t.author.login)}</b> opened ${ago(t.at)}`}${pr ? ` · <code>${esc(t.info.head)}</code> → <code>${esc(t.info.base)}</code>` : ''}</span><a class="th-gh" href="${esc(t.url)}" target="_blank" rel="noopener">GitHub ↗</a></div></div>${tabs}`;
-          if (pr && part === 'files') main = diffs((await get(`/api/repo-thread?name=${encodeURIComponent(full)}&n=${t.n}&part=files`)).files, t.info.files > 100);
-          else if (pr && part === 'commits') main = `<div class="sb-list rows">${(await get(`/api/repo-thread?name=${encodeURIComponent(full)}&n=${t.n}&part=commits`)).commits.map((c) => `<a class="ir" href="${base}/commit/${esc(c.sha)}"><div class="ib"><div class="it">${esc(c.msg)}</div><div class="is">${esc(c.author)} · ${ago(c.at)}</div></div><span class="ic">${esc(c.sha.slice(0, 7))}</span></a>`).join('')}</div>`;
-          else {
-            const meta = [t.labels.length && `<div class="th-row"><span>Labels</span>${labelsOf(t.labels)}</div>`, t.assignees.length && `<div class="th-row"><span>Assignees</span>${t.assignees.map((u) => `<a href="${esc(u.url)}" target="_blank" rel="noopener">${esc(u.login)}</a>`).join(', ')}</div>`, t.milestone && `<div class="th-row"><span>Milestone</span>${esc(t.milestone)}</div>`, pr && `<div class="th-row"><span>Changes</span><b class="pa">+${t.info.additions}</b> <b class="pd">−${t.info.deletions}</b> in ${t.info.files} files</div>`].filter(Boolean).join('');
-            main = `${meta ? `<div class="th-meta2">${meta}</div>` : ''}<div class="th-tl">${card(t.author, t.at, t.body, role(t.assoc))}${t.timeline.map(tl).join('')}</div>${t.commentsCut ? '<p class="th-note">Showing the first 100 comments. <a href="' + esc(t.url) + '" target="_blank" rel="noopener">See the rest on GitHub ↗</a></p>' : ''}`;
-          }
-          blk.innerHTML = hd + main;
-        } catch { fail(SUB === 'commit' ? 'Commit not found' : 'Not found'); }
-      })();
-      } else if (SUB === 'issues') {
-        let st = 'open';
-        shell('Issues and pull requests', '<div class="seg" role="group" aria-label="State"><button type="button" data-s="open" aria-pressed="true">Open</button><button type="button" data-s="closed" aria-pressed="false">Closed</button></div>');
-        const row = (i) => `<a class="ir" href="${base}/${i.pr ? 'pull' : 'issues'}/${i.n}"><span class="ist ${i.pr ? 'pr ' : ''}${i.merged ? 'merged' : i.state}" role="img" aria-label="${i.pr ? 'Pull request, ' : 'Issue, '}${i.merged ? 'merged' : i.state}"></span><div class="ib"><div class="it">${esc(i.title)}${i.labels.map((l) => `<span class="lb" style="--c:#${l.color}">${esc(l.name)}</span>`).join('')}</div><div class="is">#${i.n} ${i.state === 'open' ? 'opened ' + ago(i.at) : (i.merged ? 'merged ' : 'closed ') + ago(i.closedAt || i.at)} by ${esc(i.author)}${i.pr ? ' · pull request' : ''}</div></div>${i.comments ? `<span class="ic">${SVC}${i.comments}</span>` : ''}</a>`;
-        const load = list('issues', () => '&state=' + st, row, () => `No ${st} issues`, 'rows');
-        blk.querySelector('.seg').onclick = (e) => { const b = e.target.closest('button'); if (!b || b.dataset.s === st) return; st = b.dataset.s; blk.querySelectorAll('.seg button').forEach((x) => x.setAttribute('aria-pressed', x === b)); load(true); };
-        load(true);
-      } else if (SUB === 'stars') {
-        shell(`Stargazers <span class="pill">${n(d.stars)}</span>`);
-        list('stars', () => '', (u) => `<a class="sg" href="${esc(u.url)}" target="_blank" rel="noopener"><img src="${esc(u.avatar)}&s=72" alt="" loading="lazy"><span class="sgt"><b>${esc(u.login)}</b><span>starred ${ago(u.at)}</span></span></a>`, () => 'No stars yet', 'grid')(true);
-      } else if (SUB === 'forks') {
-        shell(`Forks <span class="pill">${n(d.forks)}</span>`);
-        list('forks', () => '', (f) => `<a class="ir" ${f.owner === 'Lapius7' ? repoAttr(f.url) : `href="${esc(f.url)}" target="_blank" rel="noopener"`}><img class="fa" src="${esc(f.avatar)}&s=72" alt="" loading="lazy"><div class="ib"><div class="it">${esc(f.full)}</div><div class="is">${esc(f.description) || 'No description'}</div></div><span class="ic">★ ${n(f.stars)} · ${ago(f.at)}</span></a>`, () => 'No forks yet', 'rows')(true);
-      } else {
-        shell('License');
-        (async () => {
-          try {
-            const L = await getX('license');
-            const col = (t, c, a) => `<div class="lc ${c}"><h3>${t}</h3><ul>${a.length ? a.map((k) => `<li>${esc(k.replace(/-/g, ' ').replace(/^./, (x) => x.toUpperCase()))}</li>`).join('') : '<li class="none">—</li>'}</ul></div>`;
-            const lines = L.body.replace(/\n$/, '').split('\n');
-            blk.innerHTML = `<div class="sb-head"><h2>License</h2></div><div class="lic"><div class="lic-top"><b>${esc(L.name)}</b>${L.spdx ? `<span class="chip">${esc(L.spdx)}</span>` : ''}</div>${L.description ? `<p class="lic-d">${esc(L.description)}</p>` : ''}${L.permissions.length + L.conditions.length + L.limitations.length ? `<div class="lic-cols">${col('Permissions', 'p', L.permissions)}${col('Conditions', 'c', L.conditions)}${col('Limitations', 'l', L.limitations)}</div>` : ''}</div><div class="viewer"><div class="v-head"><div class="v-title"><b>${esc(L.file)}</b></div><div class="v-meta">${lines.length} lines · ${fmt(L.size)}</div><div class="v-acts"><a href="${esc(L.url)}" target="_blank" rel="noopener">GitHub ↗</a></div></div><div class="code wrap" role="region" aria-label="${esc(L.file)}" tabindex="0">${lines.map((l, i) => `<div class="l"><span class="n" data-n="${i + 1}"></span><span class="c">${esc(l)}</span></div>`).join('')}</div></div>`;
-          } catch { blk.innerHTML = '<div class="sb-head"><h2>License</h2></div><div class="src"><div class="src-empty">No license file in this repository</div></div>'; }
-        })();
-      }
-    } else route(true);
+    route('first');
     syncRef();
     $('commits').innerHTML = d.commits.map((c) => `<a class="item" href="${base}/commit/${esc(c.url.split('/').pop())}"><div><div class="t">${esc(c.message)}</div><div class="s">${esc(c.author)}</div></div><div class="r">${ago(c.date)}</div></a>`).join('') || '<div class="empty">No commits</div>';
     $('foot').textContent = `Created ${new Date(d.createdAt).toLocaleDateString()} · ${d.defaultBranch}`;
@@ -402,8 +518,8 @@
   document.body.classList.remove('loading');
 })();
 </script>
-<script src="/router.js?v=20261223j"></script>
-<script src="/fx.js?v=20261223a"></script>
+<script src="/router.js?v=20261223n"></script>
+<script src="/fx.js?v=20261223n"></script>
 <script src="/fx2.js?v=20261223h"></script>
 </body>
 </html>
