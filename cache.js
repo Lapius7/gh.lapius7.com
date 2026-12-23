@@ -19,7 +19,7 @@ const mem = new Map();
 const inflight = new Map();
 // Recent failures (memory only, bounded), so a URL that keeps failing does not call the API on every view.
 const failed = new Map();
-const holdFor = (e) => (e.status === 429 ? Math.min(60000, Math.max(5000, (e.retryAt || 0) - Date.now()))
+const holdFor = (e) => (e.status === 429 ? Math.min(5 * 60000, Math.max(5000, (e.retryAt || 0) - Date.now()))
   : [403, 404, 410, 422].includes(e.status) ? 5 * 60000 : 30000);
 const recentFailure = (k) => { const f = failed.get(k); if (f && Date.now() < f.until) return f.err; failed.delete(k); return null; };
 

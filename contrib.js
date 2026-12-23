@@ -3,13 +3,17 @@
 // Private repositories are dropped as soon as they are seen: their names never reach the result, cache or logs.
 const DAY = 24 * 60 * 60 * 1000;
 
-module.exports = ({ gql, rest, login, cached, pace = 2500, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) => {
+module.exports = ({ gql, rest, login, cached, pace = 4000, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) => {
   const own = (owner) => owner.toLowerCase() === login.toLowerCase();
   const R = 'id isPrivate owner { login }';
 
   // The search API has its own small budget: one call at a time, spaced out, waiting out a limit.
   let queue = Promise.resolve(), last = 0;
+  // Pages already fetched are reused for a while, so a build stopped by a limit resumes instead of starting over.
+  const pages = new Map();
   async function searchOnce(path) {
+    const seen = pages.get(path);
+    if (seen && Date.now() - seen.t < 30 * 60 * 1000) return seen.s;
     for (let tries = 1; ; tries++) {
       const gap = last + pace - Date.now();
       if (gap > 0) await sleep(gap);
@@ -17,10 +21,14 @@ module.exports = ({ gql, rest, login, cached, pace = 2500, sleep = (ms) => new P
       try {
         const s = await rest(path);
         if (s.incomplete_results) throw new Error('incomplete search');
+        pages.set(path, { t: Date.now(), s });
+        while (pages.size > 100) pages.delete(pages.keys().next().value);
         return s;
       } catch (e) {
-        if (e.status !== 429 || tries >= 3) throw e;
-        await sleep(Math.min(90000, Math.max(1000, (e.retryAt || Date.now() + 60000) - Date.now())));
+        // A search GitHub timed out on is simply asked again.
+        const incomplete = e.message === 'incomplete search';
+        if ((e.status !== 429 && !incomplete) || tries >= 3) throw e;
+        if (!incomplete) await sleep(Math.min(200000, Math.max(1000, (e.retryAt || Date.now() + 60000) - Date.now())));
       }
     }
   }

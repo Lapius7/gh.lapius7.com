@@ -122,6 +122,12 @@ function apiFail(res, e) {
 }
 
 // partial: ids that are gone or out of reach come back as null instead of failing the whole query.
+// A secondary rate limit is a 403 that only its message tells apart; GitHub asks to wait minutes.
+function secondary(e, r, message) {
+  if (r.status === 403 && /secondary rate limit/i.test(message)) Object.assign(e, { status: 429, retryAt: Date.now() + (+r.headers.get('retry-after') || 180) * 1000 });
+  return e;
+}
+
 async function gql(query, variables, opt = {}, tries = 3) {
   try { return await gql1(query, variables, opt); }
   catch (e) { if (tries <= 1 || e.status === 429) throw e; await new Promise((r) => setTimeout(r, 600)); return gql(query, variables, opt, tries - 1); }
@@ -135,7 +141,7 @@ async function gql1(query, variables, { partial } = {}) {
   const j = await r.json();
   if (partial && r.ok && j.data && (j.errors || []).every((x) => x.type === 'NOT_FOUND' || x.type === 'FORBIDDEN')) return j.data;
   if (!r.ok || j.errors) {
-    const e = ghError(r, JSON.stringify(j.errors || j).slice(0, 300));
+    const e = secondary(ghError(r, JSON.stringify(j.errors || j).slice(0, 300)), r, j.message || '');
     if ((j.errors || []).some((x) => x.type === 'RATE_LIMITED')) e.status = 429;
     throw e;
   }
@@ -146,7 +152,7 @@ const rest = async (p, accept = 'application/vnd.github+json') => {
   const r = await fetch('https://api.github.com' + p, {
     headers: { Authorization: `bearer ${GH_TOKEN}`, Accept: accept, 'User-Agent': 'gh.lapius7.com' },
   });
-  if (!r.ok) throw ghError(r, `${r.status} ${p}`);
+  if (!r.ok) throw secondary(ghError(r, `${r.status} ${p}`), r, await r.text().catch(() => ''));
   return r.json();
 };
 
@@ -739,13 +745,16 @@ http.createServer(async (req, res) => {
   }
   if (url.pathname === '/api/contribution') {
     try {
-      const [v, orgs] = await Promise.all([getContrib(), getOrgNames().catch(() => [])]);
+      // A first build takes longer than a request may: answer "preparing" and let the page ask again.
+      const [v, orgs] = await Promise.all([Promise.race([getContrib(), sleep(20000).then(() => null)]), getOrgNames().catch(() => [])]);
+      if (!v) throw Object.assign(new Error('contribution list is still being built'), { status: 429 });
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=60, stale-while-revalidate=600' });
       res.end(JSON.stringify({ ...v, orgs }));
     } catch (e) {
       console.error(e.message);
-      res.writeHead(502, { 'Content-Type': 'application/json' });
-      res.end('{"error":"upstream_error"}');
+      const wait = e.status === 429;
+      res.writeHead(wait ? 503 : 502, { 'Content-Type': 'application/json', ...(wait && { 'Retry-After': '30' }) });
+      res.end(JSON.stringify({ error: wait ? 'preparing' : 'upstream_error' }));
     }
     return;
   }
