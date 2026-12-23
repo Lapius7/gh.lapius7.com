@@ -20,7 +20,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#141414">
 <link rel="stylesheet" href="/fonts/fonts.css?v=20261223">
-<link rel="stylesheet" href="/style.css?v=20261223sw1">
+<link rel="stylesheet" href="/style.css?v=20261224cm1">
 </head>
 <body class="loading">
 <div class="banner"><canvas id="bn"></canvas></div>
@@ -59,7 +59,7 @@
   <div class="err" id="err" hidden>Repository not found</div>
 </main>
 <script src="/routes.js?v=20261223r"></script>
-<script src="/common.js?v=20261223sw1"></script>
+<script src="/common.js?v=20261224cm1"></script>
 <script type="text/page">
 (async () => {
   // Why a repository owned by someone else is on this site: one row per kind of involvement.
@@ -70,7 +70,7 @@
       (list.length > MAX ? `${all}+${list.length - MAX} more ↗</a>` : '');
     const rows = [
       v.member && ['Organization', `<a href="/org/${esc(v.member)}">${esc(v.user)} is a member of ${esc(v.member)}</a>`],
-      v.commits && ['Commits', `<span>${Number(v.commits).toLocaleString()} by ${esc(v.user)}</span>`],
+      v.commits && ['Commits', `<a href="${esc(d.base)}/commits" data-mine>${Number(v.commits).toLocaleString()} by ${esc(v.user)}</a>`],
       v.prs && ['Pull requests', links(v.prs)],
       v.issues && ['Issues', links(v.issues)],
       v.reviews && ['Reviewed', links(v.reviews)],
@@ -161,6 +161,7 @@
         const part = lc(r[2]);
         if (['pull', 'pulls', 'issue', 'issues'].includes(w) && /^\d{1,7}$/.test(r[1] || '') && (r.length === 2 || (r.length === 3 && ['files', 'commits'].includes(part)))) return { sub: 'thread', tab: 'issues', n: r[1], part, key: 'thread:' + r[1] };
         if ((w === 'commit' || w === 'commits') && r.length === 2 && /^[0-9a-f]{7,40}$/i.test(r[1])) return { sub: 'commit', tab: null, sha: r[1], key: 'commit:' + lc(r[1]) };
+        if (r.length === 1 && w === 'commits' && d.involve) return { sub: 'mine', tab: null, key: 'mine' };
         if (r.length === 1 && Object.hasOwn(SUBS, w)) return { sub: SUBS[w], tab: SUBS[w], key: SUBS[w] };
       }
       return { sub: '', tab: '', key: '' };
@@ -453,6 +454,31 @@
       if (kind === 'stars') list(v.el.lastChild, v, 'stars', '', (u) => `<a class="sg" href="${esc(u.url)}" target="_blank" rel="noopener"><img src="${esc(u.avatar)}&s=72" alt="" loading="lazy"><span class="sgt"><b>${esc(u.login)}</b><span>starred ${ago(u.at)}</span></span></a>`, 'No stars yet', 'grid');
       else list(v.el.lastChild, v, 'forks', '', (f) => `<a class="ir" ${f.owner === 'Lapius7' ? repoAttr(f.url) : `href="${esc(f.url)}" target="_blank" rel="noopener"`}><img class="fa" src="${esc(f.avatar)}&s=72" alt="" loading="lazy"><div class="ib"><div class="it">${esc(f.full)}</div><div class="is">${esc(f.description) || 'No description'}</div></div><span class="ic">★ ${n(f.stars)} · ${ago(f.at)}</span></a>`, 'No forks yet', 'rows');
     };
+    // The user's own commits here. The count that opens this list is the length of the same list on the server.
+    const openMine = (v) => {
+      const el = v.el, who = esc(d.involve.user);
+      const at = (iso) => new Date(iso).toLocaleString('en-US', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+      const row = (c) => {
+        const sha = esc(c.sha), short = esc(c.sha.slice(0, 7));
+        return `<div class="ir myc"><div class="ib"><a class="it myc-go" href="${base}/commit/${sha}">${esc(c.title)}</a><div class="is myc-meta"><time datetime="${esc(c.at)}">${at(c.at)}</time><span>${c.co ? 'Co-author' : 'Author'}</span>${c.pr ? `<a href="${base}/pull/${+c.pr}">PR #${+c.pr}</a>` : ''}<a class="myc-gh" href="https://github.com/${esc(full)}/commit/${sha}" target="_blank" rel="noopener" aria-label="Commit ${short} on GitHub"><code>${short}</code> ↗</a></div></div></div>`;
+      };
+      const run = async () => {
+        el.innerHTML = head(`Commits by ${who}`) + loading;
+        try {
+          const { items } = await get(`/api/repo-commits?name=${encodeURIComponent(full)}`);
+          const count = $('why').querySelector('[data-mine]');
+          if (count && items.length) count.textContent = `${n_(items.length)} by ${d.involve.user}`;
+          el.innerHTML = head(`Commits by ${who}<span class="pill">${n_(items.length)}</span>`) + (items.length
+            ? `<div class="sb-list rows">${items.map(row).join('')}</div>`
+            : `<div class="src"><div class="src-empty">No commits by ${who} in this repository</div></div>`);
+        } catch (e) {
+          v.bad = true;
+          fail(el, e === 503 ? 'Still collecting commits, try again in a moment' : why(e), run);
+          el.insertAdjacentHTML('afterbegin', head(`Commits by ${who}`));
+        }
+      };
+      run();
+    };
     const openLicense = (v) => {
       const el = v.el;
       const run = async () => {
@@ -478,12 +504,13 @@
         views.set(pg.key, v);
         if (pg.sub === 'thread') openThread(v, pg);
         else if (pg.sub === 'commit') openCommit(v, pg);
+        else if (pg.sub === 'mine') openMine(v);
         else if (pg.sub === 'issues') openIssues(v);
         else if (pg.sub === 'license') openLicense(v);
         else openPeople(v, pg.sub);
       }
       // (on page load the server's title is already right, so it is left alone until the data is in)
-      const name = { issues: 'Issues', stars: 'Stargazers', forks: 'Forks', license: 'License' }[pg.sub] || v.title;
+      const name = { mine: d.involve && `Commits by ${d.involve.user}`, issues: 'Issues', stars: 'Stargazers', forks: 'Forks', license: 'License' }[pg.sub] || v.title;
       if (name) title(pg.key, name); else if (!first) title(pg.key, pg.n ? '#' + pg.n : pg.sha.slice(0, 7));
       blk.replaceChildren(v.el);
       if (v.show) v.show(pg.part);
@@ -511,6 +538,8 @@
         // opening a detail from far down a list: bring the tab row back into view
         const top = $('rtabs').getBoundingClientRect().top;
         if (mode === 'nav' && was !== pg.key && (pg.sub === 'thread' || pg.sub === 'commit') && top < 0) scrollTo(0, scrollY + top - 16);
+        // the commit count sits well above its list, so bring the list up
+        if (mode === 'nav' && pg.sub === 'mine') scrollTo({ top: scrollY + top - 16, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
         return;
       }
       const { ref, p, a, b } = parseLoc();
@@ -550,8 +579,8 @@
   document.body.classList.remove('loading');
 })();
 </script>
-<script src="/router.js?v=20261223sw1"></script>
-<script src="/fx.js?v=20261223sw1"></script>
+<script src="/router.js?v=20261224cm1"></script>
+<script src="/fx.js?v=20261224cm1"></script>
 <script src="/fx2.js?v=20261223h"></script>
 </body>
 </html>

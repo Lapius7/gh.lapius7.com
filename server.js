@@ -341,11 +341,16 @@ const getGist = (id) => cached('gist:' + id, TTL, async () => {
 // ---- /contributions: public repositories by others with the user's commits ----
 const buildContrib = require('./contrib')({ gql, rest, login: GH_USER, cached });
 // A list cached before this rule may still hold repositories without commits, so it is applied on the way out too.
-const getContrib = () => cached('contrib3', 6 * TTL, buildContrib).then((v) => ({
+const getContrib = () => cached('contrib4', 6 * TTL, buildContrib).then((v) => ({
   ...v, items: v.items.filter((r) => r.commits).sort((a, b) => b.lastCommitAt.localeCompare(a.lastCommitAt) || b.commits - a.commits),
 }));
+// The user's commits in one outside repository (empty when there are none).
+const getMine = (owner, name) => getContrib().then((v) => {
+  const full = `${owner}/${name}`.toLowerCase();
+  return (v.items.find((r) => r.repo.toLowerCase() === full) || {}).list || [];
+});
 const buildInvolved = require('./involve')({ gql, login: GH_USER, getContrib });
-const getInvolved = () => cached('involve2', 6 * TTL, buildInvolved);
+const getInvolved = () => cached('involve3', 6 * TTL, buildInvolved);
 
 // ---- /pulls, /issues: the user's own pull requests and issues ----
 const OWN_OWNERS = [GH_USER, 'ohatwikeeper']; // "own repositories" on those lists
@@ -583,7 +588,8 @@ async function okRepo(owner, name) {
 async function involvement(owner, name) {
   if (isOwn(owner)) return null;
   const hit = (await getInvolved().catch(() => ({})))[`${owner}/${name}`.toLowerCase()];
-  return { ...hit, user: GH_USER, member: await findOrg(owner) };
+  const mine = await getMine(owner, name).catch(() => null);
+  return { ...hit, ...(mine && { commits: mine.length || undefined }), user: GH_USER, member: await findOrg(owner) };
 }
 // Resolve "<name>[/<ref>/<path…>|/<sub>]" (/repos/) or "<owner>/<name>[…]" (/org/<owner>/repos/, /other-repos/) into the repo page
 // data and what part of it is shown. wantTitle fetches the issue/PR/commit title.
@@ -605,6 +611,7 @@ async function resolveRepo(pathStr, wantTitle, prefix) {
     sub = 'commit';
     if (wantTitle) try { commit = await getCommit(d0.owner, d0.name, rest[1]); ttl = `${commit.msg.split('\n')[0]} (${commit.sha.slice(0, 7)})`; } catch { ttl = rest[1].slice(0, 7); }
   } else if (rest.length === 1 && REPO_SUBS[rest[0].toLowerCase()] && !refs.length) sub = REPO_SUBS[rest[0].toLowerCase()];
+  else if (rest.length === 1 && w0 === 'commits' && !refs.length && !isOwn(d0.owner)) sub = 'commits';
   else { ref = refs.length ? refs[0] : rest[0] || ''; fpath = refs.length ? joined.slice(refs[0].length + 1) : rest.slice(1).join('/'); }
   const base = repoBase(d0.owner, d0.name);
   return { d0, owner, rest, sub, fpath, ttl, ref, thread, commit, base, prefix: base.split('/')[1] };
@@ -764,7 +771,7 @@ http.createServer(async (req, res) => {
       const [v, orgs] = await Promise.all([Promise.race([getContrib(), sleep(20000).then(() => null)]), getOrgNames().catch(() => [])]);
       if (!v) throw Object.assign(new Error('contribution list is still being built'), { status: 429 });
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=60, stale-while-revalidate=600' });
-      res.end(JSON.stringify({ ...v, orgs }));
+      res.end(JSON.stringify({ ...v, items: v.items.map(({ list, ...r }) => r), orgs }));
     } catch (e) {
       console.error(e.message);
       const wait = e.status === 429;
@@ -772,6 +779,17 @@ http.createServer(async (req, res) => {
       res.end(JSON.stringify({ error: wait ? 'preparing' : 'upstream_error' }));
     }
     return;
+  }
+  if (url.pathname === '/api/repo-commits') {
+    try {
+      const [owner, name] = (url.searchParams.get('name') || '').split('/');
+      if (!(await okRepo(owner, name)) || isOwn(owner)) { res.writeHead(400); return res.end(); }
+      await getRepoPage(owner, name); // a repository that is gone or private answers 404
+      const items = await Promise.race([getMine(owner, name), sleep(20000).then(() => null)]);
+      if (!items) { res.writeHead(503, { 'Content-Type': 'application/json', 'Retry-After': '30' }); return res.end('{"error":"preparing"}'); }
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=60' });
+      return res.end(JSON.stringify({ items }));
+    } catch (e) { return apiFail(res, e); }
   }
   if (url.pathname === '/api/authored') {
     const kind = url.searchParams.get('kind');
@@ -938,7 +956,7 @@ http.createServer(async (req, res) => {
       const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
       const pagePath = `${base}${sub && !ttl ? '/' + sub : rest.length ? '/' + rest.map(encodeURIComponent).join('/') : ''}`;
       const html = fs.readFileSync(path.join(PUBLIC, 'repo.html'), 'utf8')
-        .replace(/__TITLE__/g, esc(`${d.owner}/${d.name}${ttl ? ' · ' + ttl : sub ? ' · ' + ({ issues: 'Issues', stars: 'Stargazers', forks: 'Forks', license: 'License' })[sub] : fpath ? ' · ' + fpath : ''}`)).replace(/__SUB__/g, sub).replace(/__DESC__/g, esc(d.description || `${d.owner}/${d.name} on GitHub`))
+        .replace(/__TITLE__/g, esc(`${d.owner}/${d.name}${ttl ? ' · ' + ttl : sub ? ' · ' + ({ issues: 'Issues', stars: 'Stargazers', forks: 'Forks', license: 'License', commits: `Commits by ${GH_USER}` })[sub] : fpath ? ' · ' + fpath : ''}`)).replace(/__SUB__/g, sub).replace(/__DESC__/g, esc(d.description || `${d.owner}/${d.name} on GitHub`))
         .replace(/__URL__/g, esc(`https://gh.lapius7.com${pagePath}`)).replace(/__IMG__/g, esc(`https://gh.lapius7.com/og${pagePath}.png?v=${OG_V}`));
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
       return res.end(html);
@@ -1022,7 +1040,7 @@ http.createServer(async (req, res) => {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function warm() {
   const y = new Date().getUTCFullYear();
-  const jobs = [...PERIODS.map((p) => () => getStats(p)), () => getAuthored('pr'), () => getAuthored('issue'), getContrib, ...Array.from({ length: 6 }, (_, i) => () => getYear(y - i)),
+  const jobs = [...PERIODS.map((p) => () => getStats(p)), () => getAuthored('pr'), () => getAuthored('issue'), getContrib, getInvolved, ...Array.from({ length: 6 }, (_, i) => () => getYear(y - i)),
     async () => { for (const o of await getOrgNames()) { await getOrg(o.login).catch((e) => console.error('warm org', e.message)); await sleep(500); } }];
   for (const j of jobs) { try { await j(); } catch (e) { console.error('warm:', e.message); } await sleep(500); }
 }

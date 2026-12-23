@@ -3,9 +3,32 @@
 // Private repositories are dropped as soon as they are seen: their names never reach the result, cache or logs.
 const DAY = 24 * 60 * 60 * 1000;
 
+const subject = (message) => String(message || '').split('\n')[0].trim();
+const subjectPr = (message) => +((/\(#(\d+)\)$/.exec(subject(message)) || [])[1] || 0);
+// A pull request of the same repository only: others may belong to repositories that must not be named or linked.
+const pullOf = (c, repo) => ((c.associatedPullRequests && c.associatedPullRequests.nodes) || []).find((p) => p && p.repository && p.repository.id === repo);
+
+// Whether a Co-authored-by trailer with one of these emails is the commit's own. A squash merge can carry the whole
+// message of another pull request merged into the branch ("* title (#N)" and everything below it, trailers included);
+// those name the authors of that pull request, not of this commit. Trailers after the closing rule are the commit's own.
+function trailered(message, ownPr, emails) {
+  const lines = String(message || '').split(/\r?\n/);
+  let rule = -1;
+  lines.forEach((l, i) => { if (/^-{5,}\s*$/.test(l)) rule = i; });
+  const closing = rule >= 0 && !lines.slice(rule + 1).some((l) => l.startsWith('* ')) ? rule : lines.length;
+  let copied = false;
+  return lines.some((l, i) => {
+    const head = /^\* .*\(#(\d+)\)\s*$/.exec(l);
+    if (head) copied = +head[1] !== ownPr;
+    const t = /^\s*co-authored-by:.*<([^<>]+)>\s*$/i.exec(l);
+    return !!t && emails.has(t[1].toLowerCase()) && (!copied || i > closing);
+  });
+}
+
 module.exports = ({ gql, rest, login, cached, pace = 4000, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) => {
   const own = (owner) => owner.toLowerCase() === login.toLowerCase();
   const R = 'id isPrivate owner { login }';
+  const PULLS = 'associatedPullRequests(first:5){ nodes { number repository { id } } }';
 
   // The search API has its own small budget: one call at a time, spaced out, waiting out a limit.
   let queue = Promise.resolve(), last = 0;
@@ -79,24 +102,36 @@ module.exports = ({ gql, rest, login, cached, pace = 4000, sleep = (ms) => new P
   }
 
   // Commits that only name the user in a Co-authored-by trailer (history(author:) and the contributors API skip them).
-  // Commit search covers default branches; the text match is confirmed with the commit's linked authors.
+  // Commit search covers default branches; a text match is confirmed with the commit's linked authors and then with the
+  // trailer itself, which must not sit in a message copied from another pull request.
+  const AUTHORS = 'authors(first:100, after:$a){ pageInfo { hasNextPage endCursor } nodes { email user { login } } }';
   async function coauthored() {
     const hits = (await commitSearch(`"Co-authored-by" ${login} -user:${login} is:public`))
       .filter((i) => !i.repository.private && !own(i.repository.owner.login))
       .map((i) => ({ id: i.node_id, repo: i.repository.node_id }));
     const byRepo = new Map(), me = (a) => a.user && a.user.login.toLowerCase() === login.toLowerCase();
-    for (let i = 0; i < hits.length; i += 50) {
-      const part = hits.slice(i, i + 50);
-      const d = await gql(`query($ids:[ID!]!){ nodes(ids:$ids){ ... on Commit { oid committedDate authors(first:20){ nodes { user { login } } } } } }`,
-        { ids: part.map((h) => h.id) }, { partial: true });
-      d.nodes.forEach((c, k) => {
-        const [first, ...others] = c && c.authors ? c.authors.nodes : [];
+    for (let i = 0; i < hits.length; i += 25) {
+      const part = hits.slice(i, i + 25);
+      const d = await gql(`query($ids:[ID!]!,$a:String){ nodes(ids:$ids){ ... on Commit { oid committedDate message ${AUTHORS} ${PULLS} } } }`,
+        { ids: part.map((h) => h.id), a: null }, { partial: true });
+      for (let k = 0; k < d.nodes.length; k++) {
+        const c = d.nodes[k];
+        if (!c || !c.authors) continue;
+        const authors = [...c.authors.nodes];
+        for (let p = c.authors.pageInfo; p.hasNextPage;) {
+          const more = (await gql(`query($id:ID!,$a:String){ node(id:$id){ ... on Commit { ${AUTHORS} } } }`, { id: part[k].id, a: p.endCursor })).node.authors;
+          authors.push(...more.nodes); p = more.pageInfo;
+        }
+        const [first, ...others] = authors;
         // Commits the user authored are already counted by history(author:).
-        if (!first || me(first) || !others.some(me)) return;
+        if (!first || me(first) || !others.some(me)) continue;
+        const pull = pullOf(c, part[k].repo);
+        const emails = new Set(others.filter(me).map((a) => String(a.email || '').toLowerCase()));
+        if (!trailered(c.message, subjectPr(c.message) || (pull ? pull.number : 0), emails)) continue;
         const list = byRepo.get(part[k].repo) || [];
-        list.push({ oid: c.oid, committedDate: c.committedDate });
+        list.push({ oid: c.oid, committedDate: c.committedDate, message: c.message, associatedPullRequests: c.associatedPullRequests, co: true });
         byRepo.set(part[k].repo, list);
-      });
+      }
     }
     return byRepo;
   }
@@ -142,7 +177,41 @@ module.exports = ({ gql, rest, login, cached, pace = 4000, sleep = (ms) => new P
     return out;
   }
 
-  const HISTORY = 'totalCount pageInfo { hasNextPage endCursor } nodes { oid committedDate }';
+  const HISTORY = 'pageInfo { hasNextPage endCursor } nodes { id oid committedDate }';
+
+  // One row of the user's commit list. Every count on the site is the length of that list.
+  const row = (c, repo) => {
+    const pull = pullOf(c, repo);
+    return { sha: c.oid, at: c.committedDate, title: subject(c.message), pr: pull ? pull.number : subjectPr(c.message) || null, co: !!c.co };
+  };
+
+  // Repositories with the user's commits on the default branch. Filtering big histories by author can time out on
+  // GitHub's side, so a failing batch is asked again in halves.
+  async function details(ids, user) {
+    try {
+      return (await gql(`query($ids:[ID!]!,$u:ID!){ nodes(ids:$ids){ ... on Repository {
+        id nameWithOwner url description isPrivate stargazerCount createdAt isFork isArchived isTemplate parent { nameWithOwner isPrivate } owner { id login avatarUrl(size:80) } primaryLanguage { name color }
+        defaultBranchRef { target { ... on Commit { history(first:100, author:{id:$u}){ ${HISTORY} } } } } } } }`,
+      { ids, u: user }, { partial: true })).nodes;
+    } catch (e) {
+      if (ids.length < 2 || e.status === 429) throw e;
+      const half = Math.ceil(ids.length / 2);
+      return [...await details(ids.slice(0, half), user), ...await details(ids.slice(half), user)];
+    }
+  }
+
+  // Subject and pull request of the listed commits, asked only for those that are shown.
+  async function described(commits) {
+    const out = [];
+    for (let i = 0; i < commits.length; i += 50) {
+      const part = commits.slice(i, i + 50), plain = part.filter((c) => !c.co);
+      const d = plain.length ? await gql(`query($ids:[ID!]!){ nodes(ids:$ids){ ... on Commit { message ${PULLS} } } }`,
+        { ids: plain.map((c) => c.id) }) : { nodes: [] };
+      const found = new Map(plain.map((c, k) => [c, d.nodes[k]]));
+      out.push(...part.map((c) => ({ ...c, ...found.get(c) })));
+    }
+    return out;
+  }
 
   async function build() {
     const u = (await gql(`query($l:String!){ user(login:$l){ id organizations(first:100){ nodes { id } } contributionsCollection { contributionYears } } }`, { l: login })).user;
@@ -155,18 +224,12 @@ module.exports = ({ gql, rest, login, cached, pace = 4000, sleep = (ms) => new P
     for (const id of [...open, ...co.keys()]) ids.add(id);
 
     const repos = [], all = [...ids];
-    for (let i = 0; i < all.length; i += 20) {
-      const d = await gql(`query($ids:[ID!]!,$u:ID!){ nodes(ids:$ids){ ... on Repository {
-        id nameWithOwner url description isPrivate stargazerCount createdAt isFork isArchived isTemplate parent { nameWithOwner isPrivate } owner { id login avatarUrl(size:80) } primaryLanguage { name color }
-        defaultBranchRef { target { ... on Commit { history(first:100, author:{id:$u}){ ${HISTORY} } } } } } } }`,
-      { ids: all.slice(i, i + 20), u: u.id }, { partial: true });
-      repos.push(...d.nodes.filter((r) => r && r.isPrivate === false && !own(r.owner.login)));
-    }
+    for (let i = 0; i < all.length; i += 10) repos.push(...(await details(all.slice(i, i + 10), u.id))
+      .filter((r) => r && r.isPrivate === false && !own(r.owner.login)));
 
-    // Authored commits of an outside repository, all of them, plus which repositories each SHA was seen in.
+    // All authored commits of every outside repository, plus the co-authored ones, plus which repositories each SHA was seen in.
     const commitsOf = new Map(), seen = new Map();
     for (const r of repos) {
-      if (member.has(r.owner.id)) continue;
       let h = r.defaultBranchRef && r.defaultBranchRef.target.history;
       const list = h ? [...h.nodes] : [];
       while (h && h.pageInfo.hasNextPage) {
@@ -174,8 +237,10 @@ module.exports = ({ gql, rest, login, cached, pace = 4000, sleep = (ms) => new P
           { id: r.id, u: u.id, a: h.pageInfo.endCursor })).node.defaultBranchRef.target.history;
         list.push(...h.nodes);
       }
-      list.push(...(co.get(r.id) || []));
+      const had = new Set(list.map((c) => c.oid));
+      list.push(...(co.get(r.id) || []).filter((c) => !had.has(c.oid) && had.add(c.oid)));
       commitsOf.set(r.id, list);
+      if (member.has(r.owner.id)) continue;
       for (const c of list) {
         if (!seen.has(c.oid)) seen.set(c.oid, []);
         seen.get(c.oid).push(r.id);
@@ -184,22 +249,14 @@ module.exports = ({ gql, rest, login, cached, pace = 4000, sleep = (ms) => new P
 
     const items = [];
     for (const r of repos) {
-      let commits, dates;
-      if (member.has(r.owner.id)) {
-        const h = r.defaultBranchRef && r.defaultBranchRef.target.history, extra = co.get(r.id) || [];
-        commits = (h ? h.totalCount : 0) + extra.length;
-        dates = [...(h ? h.nodes.slice(0, 1) : []), ...extra].map((c) => c.committedDate);
-      } else {
-        const list = await originals(r, commitsOf.get(r.id), seen);
-        commits = list.length;
-        dates = list.map((c) => c.committedDate);
-      }
-      if (!commits) continue;
-      const commitAt = dates.reduce((a, b) => (b > a ? b : a), '');
+      const mine = commitsOf.get(r.id);
+      const list = (await described(member.has(r.owner.id) ? mine : await originals(r, mine, seen))).map((c) => row(c, r.id))
+        .sort((a, b) => b.at.localeCompare(a.at));
+      if (!list.length) continue;
       items.push({
         repo: r.nameWithOwner, url: r.url, description: r.description || '', avatar: r.owner.avatarUrl, stars: r.stargazerCount,
         lang: r.primaryLanguage, isFork: r.isFork, isArchived: r.isArchived, isTemplate: r.isTemplate,
-        parent: r.parent && !r.parent.isPrivate ? r.parent.nameWithOwner : null, commits, lastCommitAt: commitAt,
+        parent: r.parent && !r.parent.isPrivate ? r.parent.nameWithOwner : null, commits: list.length, lastCommitAt: list[0].at, list,
       });
     }
     items.sort((a, b) => b.lastCommitAt.localeCompare(a.lastCommitAt) || b.commits - a.commits);
@@ -214,3 +271,4 @@ module.exports = ({ gql, rest, login, cached, pace = 4000, sleep = (ms) => new P
     .catch((e) => { if (limited(e)) throw e; return sleep(2000).then(build); })
     .catch((e) => { throw Object.assign(new Error(`contribution build failed (${reason(e)})`), { status: limited(e) ? 429 : undefined, retryAt: e.retryAt }); });
 };
+module.exports.trailered = trailered;

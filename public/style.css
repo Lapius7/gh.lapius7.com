@@ -666,3 +666,15 @@ body{-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:trans
 input,textarea,pre,code,.md,.code,.df,.gview,.lic,.th-msg,.th-title,.th-sha,.err{-webkit-user-select:text;user-select:text}
 a,img,svg{-webkit-user-drag:none}
 img{-webkit-touch-callout:none}
+/* the user's own commits: the title covers the row, the pull request and SHA links sit above it */
+.myc{position:relative}
+.myc-go{display:block;line-height:20px;color:inherit;text-decoration:none;overflow-wrap:anywhere}
+.myc-go::after{content:"";position:absolute;inset:0}
+.myc-go:focus-visible{outline:none}.myc-go:focus-visible::after{outline:2px solid var(--text);outline-offset:-2px;border-radius:inherit}
+.myc-meta{line-height:18px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;margin-top:4px;font-variant-numeric:tabular-nums}
+.myc-meta a{position:relative;z-index:1;color:inherit;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px;transition:color .15s,text-decoration-color .15s}
+.myc-meta a::after{content:"";position:absolute;inset:-6px -4px}
+.myc-meta a:hover{color:var(--text);text-decoration-color:currentColor}
+.myc-meta a:active{opacity:.7}
+.myc-meta code{font:12px ui-monospace,SFMono-Regular,Menlo,monospace}
+.myc:first-child{border-radius:12px 12px 0 0}.myc:last-child{border-radius:0 0 12px 12px}.myc:only-child{border-radius:12px}
