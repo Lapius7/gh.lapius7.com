@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Contributions · GitHub</title>
-<meta name="description" content="Public repositories by others that Lapius7 has committed to">
+<meta name="description" content="__DESC__">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Lapius7 · GitHub">
 <meta property="og:title" content="Contributions · GitHub">
@@ -18,51 +18,150 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#141414">
 <link rel="stylesheet" href="/fonts/fonts.css?v=20261223">
-<link rel="stylesheet" href="/style.css?v=20261223r">
+<link rel="stylesheet" href="/style.css?v=20261224ui1">
 </head>
 <body class="loading">
 <div id="tip"></div>
 <button class="theme" id="theme" aria-label="Toggle theme">◐</button>
 <div class="banner"><canvas id="bn"></canvas></div>
 <main class="wrap">
-  <div id="loader" role="status" aria-live="polite"><div class="wave" aria-hidden="true"></div><span>Loading GitHub data<b class="dots"></b></span></div>
   <a class="back" href="/overview">← Overview</a>
-  <section class="ct">
-    <div class="ct-head"><h1>Contributions</h1><span id="ctsum"></span></div>
-    <div class="sb-list" id="ctlist"></div>
-    <div id="ctstate" role="status"></div>
+  <nav class="tabs ptabs" id="ptabs" aria-label="Contributions">
+    <a href="__PATH_contribution__" data-p="contribution">Contributions</a>
+    <a href="__PATH_pr__" data-p="pr">Pull requests</a>
+    <a href="__PATH_issue__" data-p="issue">Issues</a>
+  </nav>
+  <div id="loader" role="status" aria-live="polite"><div class="wave" aria-hidden="true"></div><span>Loading GitHub data<b class="dots"></b></span></div>
+  <section class="ct pane" data-v="contribution" hidden>
+    <h1 class="vh">Contributions</h1>
+    <div class="ct-head"><span class="ct-sum"></span></div>
+    <div class="sb-list"></div>
+    <div class="ct-state" role="status"></div>
+    <div class="sb-more"></div>
+  </section>
+  <section class="ct pane" data-v="pr" hidden>
+    <h1 class="vh">Pull requests</h1>
+    <div class="ct-head"><span class="ct-sum"></span></div>
+    <div class="sb-list"></div>
+    <div class="ct-state" role="status"></div>
+    <div class="sb-more"></div>
+  </section>
+  <section class="ct pane" data-v="issue" hidden>
+    <h1 class="vh">Issues</h1>
+    <div class="ct-head"><span class="ct-sum"></span></div>
+    <div class="sb-list"></div>
+    <div class="ct-state" role="status"></div>
+    <div class="sb-more"></div>
   </section>
   <p class="foot2" id="foot"></p>
 </main>
-<script src="/common.js?v=20261223r"></script>
+<script src="/routes.js?v=20261223r"></script>
+<script src="/common.js?v=20261224loc1"></script>
 <script type="text/page">
 const n = (v) => Number(v || 0).toLocaleString('en-US');
 const plural = (v, one, many) => `${n(v)} ${v === 1 ? one : many}`;
-let orgs = [];
-const row = (r) => `<a class="ir" ${repoAttr(r.url, orgs)}><img class="lav ct-av" src="${esc(r.avatar)}" alt="" width="36" height="36" loading="lazy"><div class="ib"><div class="it">${esc(r.repo)}</div>${r.description ? `<div class="is">${esc(r.description)}</div>` : ''}<div class="ct-meta">${r.lang ? `<span><i class="dot" style="background:${esc(r.lang.color || '#888')}"></i>${esc(r.lang.name)}</span>` : ''}${r.stars ? `<span>★ ${n(r.stars)}</span>` : ''}<span>Last commit ${esc(ago(r.lastAt))}</span></div></div><div class="ct-n"><b>${n(r.commits)}</b><span>${r.commits === 1 ? 'commit' : 'commits'}</span></div></a>`;
-const load = async () => {
-  document.body.classList.add('loading');
-  $('ctstate').innerHTML = '';
-  try {
-    const res = await fetch('/api/contribution');
-    if (!res.ok) throw 0;
-    const d = await res.json();
-    orgs = d.orgs || [];
-    $('ctlist').innerHTML = d.items.map(row).join('');
-    if (d.items.length) $('ctsum').textContent = `${plural(d.items.length, 'repository', 'repositories')} · ${plural(d.items.reduce((s, r) => s + r.commits, 0), 'commit', 'commits')}`;
-    else $('ctstate').innerHTML = '<div class="src-empty">No contributions to other repositories yet</div>';
-    $('foot').textContent = `Updated ${new Date(d.generatedAt).toLocaleString()} · GitHub API`;
-  } catch {
-    $('ctstate').innerHTML = '<div class="err">Failed to load contributions.</div><div class="sb-more"><button type="button" class="more">Retry</button></div>';
+const STEP = 30;
+const SCOPES = [['all', 'All'], ['others', 'Other repos'], ['own', 'Own repos']];
+const STATES = { open: 'Open', merged: 'Merged', closed: 'Closed' };
+// Per view: the answer from the API, the chosen scope and how many rows are shown.
+const views = Object.fromEntries(Object.keys(ROUTES.views).map((k) => [k, { data: null, busy: false, failed: false, scope: 'all', shown: STEP }]));
+let cur = ROUTES.viewOf(location.pathname) || 'contribution';
+const pane = (k) => document.querySelector(`main.wrap .pane[data-v="${k}"]`);
+const q = (k, sel) => pane(k).querySelector(sel);
+const day = (iso) => new Date(iso).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+
+const repoRow = (r, orgs) => `<a class="ir" ${repoAttr(r.url, orgs)}><img class="lav ct-av" src="${esc(r.avatar)}" alt="" width="36" height="36" loading="lazy"><div class="ib"><div class="it">${esc(r.repo)}${kinds(r)}</div>${forkedFrom(r)}${r.description ? `<div class="is">${esc(r.description)}</div>` : ''}<div class="ct-meta">${r.lang ? `<span><i class="dot" style="background:${esc(r.lang.color || '#888')}"></i>${esc(r.lang.name)}</span>` : ''}${r.stars ? `<span>★ ${n(r.stars)}</span>` : ''}<span>Last commit ${esc(ago(r.lastCommitAt))}</span></div></div><div class="ct-n"><b>${n(r.commits)}</b><span>${r.commits === 1 ? 'commit' : 'commits'}</span></div></a>`;
+const itemRow = (kind, orgs) => (i) => `<a class="ir" ${repoAttr(i.url, orgs)}><span class="ist ${kind === 'pr' ? 'pr ' : ''}${esc(i.state)}" aria-hidden="true"></span><div class="ib"><div class="it">${esc(i.title)}</div><div class="is au"><b class="au-st ${kind} ${esc(i.state)}">${STATES[i.state] || esc(i.state)}</b><span class="au-repo">${esc(i.repo)} #${n(i.number).replace(/,/g, '')}</span><time datetime="${esc(i.at)}">${day(i.at)}</time></div></div></a>`;
+
+const foot = () => { const d = views[cur].data; $('foot').textContent = d ? `Updated ${new Date(d.generatedAt).toLocaleString()} · GitHub API` : ''; };
+const render = (k) => {
+  const v = views[k], d = v.data;
+  if (!pane(k) || !d) return;
+  const sum = q(k, '.ct-sum'), list = q(k, '.sb-list'), state = q(k, '.ct-state'), more = q(k, '.sb-more');
+  if (k === 'contribution') {
+    sum.textContent = d.items.length ? `${plural(d.items.length, 'repository', 'repositories')} with commits · ${plural(d.items.reduce((s, r) => s + r.commits, 0), 'commit', 'commits')}` : '';
+    list.innerHTML = d.items.map((r) => repoRow(r, d.orgs)).join('');
+    state.innerHTML = d.items.length ? '' : '<div class="src-empty">No commits in other repositories yet</div>';
+    more.innerHTML = '';
+  } else {
+    const items = v.scope === 'all' ? d.items : d.items.filter((i) => i.own === (v.scope === 'own'));
+    const count = (s) => items.filter((i) => i.state === s).length;
+    sum.textContent = (k === 'pr' ? [plural(items.length, 'pull request', 'pull requests'), `${n(count('merged'))} merged`, `${n(count('open'))} open`, `${n(count('closed'))} closed`]
+      : [plural(items.length, 'issue', 'issues'), `${n(count('open'))} open`, `${n(count('closed'))} closed`]).join(' · ');
+    if (!q(k, '.seg')) q(k, '.ct-head').insertAdjacentHTML('beforeend', `<div class="seg" role="group" aria-label="Repositories">${SCOPES.map(([s, label]) => `<button type="button" data-s="${s}">${label}</button>`).join('')}</div>`);
+    pane(k).querySelectorAll('.seg button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.s === v.scope)));
+    list.innerHTML = items.slice(0, v.shown).map(itemRow(k, d.orgs)).join('');
+    state.innerHTML = items.length ? '' : `<div class="src-empty">No ${k === 'pr' ? 'pull requests' : 'issues'} here yet</div>`;
+    more.innerHTML = items.length > v.shown ? `<button type="button" class="more">Show more (${n(items.length - v.shown)} left)</button>` : '';
   }
-  document.body.classList.remove('loading');
 };
-$('ctstate').onclick = (e) => { if (e.target.closest('.more')) load(); };
-load();
-window.SPA_PAGE = null;
+
+const load = async (k) => {
+  const v = views[k];
+  if (v.data || v.busy || !pane(k)) return;
+  v.busy = true; v.failed = false;
+  const state = q(k, '.ct-state');
+  if (!state.querySelector('.src-empty')) state.innerHTML = document.body.classList.contains('loading') ? '' : '<div class="src-empty">Loading…</div>';
+  try {
+    const d = await api(k === 'contribution' ? '/api/contribution' : `/api/authored?kind=${k}`);
+    v.data = d; v.busy = false;
+    render(k);
+  } catch (status) {
+    v.busy = false;
+    if (status === 503) {
+      state.innerHTML = '<div class="src-empty">Still building the list. This page tries again automatically.</div>';
+      setTimeout(() => { if (state.isConnected) load(k); }, 30000);
+    } else {
+      v.failed = true;
+      state.innerHTML = '<div class="err">Failed to load this list.</div><div class="sb-more"><button type="button" class="more" data-retry>Retry</button></div>';
+    }
+  }
+  if (k === cur) { document.body.classList.remove('loading'); foot(); }
+};
+
+// The scope and row count travel with the history entry, so coming back from a detail page finds the same list.
+const save = () => history.replaceState({ ...history.state, f: views[cur].scope, c: views[cur].shown }, '');
+const show = (k, saved) => {
+  cur = k;
+  const v = views[k];
+  if (saved && saved.f) { v.scope = saved.f; v.shown = saved.c || STEP; }
+  document.title = `${ROUTES.views[k].name} · GitHub`;
+  document.querySelectorAll('main.wrap #ptabs a').forEach((a) => {
+    const on = a.dataset.p === k;
+    a.classList.toggle('on', on);
+    if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  });
+  const bar = document.querySelector('main.wrap #ptabs');
+  const draw = () => {
+    Object.keys(views).forEach((x) => { pane(x).hidden = x !== k; });
+    if (v.data || v.busy) document.body.classList.remove('loading');
+    render(k);
+    load(k);
+    foot();
+  };
+  // The first view is drawn at once; a change of tab leaves and arrives.
+  const move = bar && window.swapView && (bar._out || Object.keys(views).some((x) => x !== k && !pane(x).hidden));
+  if (move) swapView(bar, () => Object.keys(views).map(pane), draw); else draw();
+  save();
+};
+
+document.querySelector('main.wrap').onclick = (e) => {
+  const scope = e.target.closest('.seg button'), more = e.target.closest('.more'), v = views[cur];
+  if (scope) { const k = cur; v.scope = scope.dataset.s; v.shown = STEP; scope.parentElement.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b === scope))); swapView(scope.parentElement, [q(k, '.ct-sum'), q(k, '.sb-list'), q(k, '.ct-state'), q(k, '.sb-more')], () => render(k)); save(); }
+  else if (more && more.dataset.retry !== undefined) { q(cur, '.ct-state').innerHTML = ''; load(cur); }
+  else if (more) {
+    const at = v.shown;
+    v.shown += STEP; render(cur); save();
+    // Keep the keyboard where the new rows begin.
+    if (e.detail === 0) q(cur, '.sb-list').children[at]?.focus({ preventScroll: true });
+  }
+};
+window.SPA_PAGE = { owns: (p) => !!ROUTES.viewOf(p), nav: (u) => { history.pushState(null, '', u); show(ROUTES.viewOf(location.pathname), null); } };
+addEventListener('popstate', () => { const k = ROUTES.viewOf(location.pathname); if (k && pane(k)) show(k, history.state); });
+show(cur, history.state);
 </script>
-<script src="/router.js?v=20261223r"></script>
-<script src="/fx.js?v=20261223r"></script>
+<script src="/router.js?v=20261224ui1"></script>
+<script src="/fx.js?v=20261224ui1"></script>
 <script src="/fx2.js?v=20261223h"></script>
 </body>
 </html>

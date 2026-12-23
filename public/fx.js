@@ -35,28 +35,74 @@
     t.style.setProperty('--my', (e.clientY - r.top) + 'px');
   }, { passive: true });
 
-  // ---- tab bars: a single underline that slides between tabs; panes fade in on switch ----
-  const placeInd = (bar) => {
-    const on = $('button.on,a.on', bar), ind = bar._ind;
-    if (!on) { ind.style.width = '0'; return; } // a view that belongs to no tab
-    if (!on.offsetWidth) return;
-    ind.style.width = on.offsetWidth + 'px';
-    ind.style.transform = `translate(${on.offsetLeft}px,${on.offsetTop + on.offsetHeight - 1}px)`;
-    if (!ind._ready) requestAnimationFrame(() => requestAnimationFrame(() => { ind._ready = 1; bar.classList.add('ready'); }));
+  // ---- switchers: one mark slides from the old choice to the new one ----
+  // [bar, chosen item, shape, class of the mark]. A line sits under the item; a box covers it.
+  const SWITCHERS = [
+    ['.tabs', 'button.on,a.on', 'line', 'ind'],
+    ['.th-tabs', 'a.on', 'line', 'ind'],
+    ['.seg', 'button[aria-pressed="true"]', 'box', 'thumb'],
+    ['.years', 'button[aria-pressed="true"]', 'box', 'yr'],
+    ['.crumbs', 'a.ic.on', 'box', 'ring'],
+  ];
+  const place = (bar) => {
+    const [sel, line] = bar._sw, ind = bar._ind, on = $(sel, bar);
+    // (not isConnected: a bar removed from the page would move its mark forever)
+    if (ind.parentNode !== bar) bar.prepend(ind);
+    if (!on) { ind.style.opacity = '0'; bar._on = null; return; }
+    // A hidden bar is measured again when it shows, and the mark appears in place.
+    if (!on.offsetWidth) { bar._on = null; return; }
+    const x = on.offsetLeft, y = line ? on.offsetTop + on.offsetHeight - 1 : on.offsetTop, w = on.offsetWidth, h = line ? 1 : on.offsetHeight;
+    const sig = `${x},${y},${w},${h}`;
+    if (bar._on === on && bar._sig === sig) return;
+    // Only a change of choice slides; resizes, late fonts and counts just follow.
+    const changed = bar._on !== on, slide = !reduce && !!bar._on && changed;
+    ind.classList.toggle('slide', slide);
+    ind.style.opacity = '';
+    ind.style.width = w + 'px';
+    ind.style.height = h + 'px';
+    ind.style.transform = `translate(${x}px,${y}px)`;
+    if (!line) ind.style.borderRadius = getComputedStyle(on).borderRadius;
+    bar._on = on; bar._sig = sig;
+    // Keep the choice visible in a row that scrolls sideways.
+    if (changed && bar.scrollWidth > bar.clientWidth + 1) {
+      const left = Math.min(x - 16, Math.max(bar.scrollLeft, x + w + 16 - bar.clientWidth));
+      bar.scrollTo({ left, behavior: slide ? 'smooth' : 'instant' });
+    }
   };
-  const setupBars = () => $$('.tabs:not(.fx-bar)').forEach((bar) => {
-    bar.classList.add('fx-bar');
-    const ind = document.createElement('i'); ind.className = 'ind'; ind.setAttribute('aria-hidden', 'true');
-    bar._ind = ind; bar.append(ind);
-    const upd = () => placeInd(bar);
-    new ResizeObserver(upd).observe(bar);
-    new MutationObserver(upd).observe(bar, { attributes: true, attributeFilter: ['class'], subtree: true });
+  const setupSwitchers = () => SWITCHERS.forEach(([bar, sel, shape, cls]) => $$(bar + ':not(.fx-sw)').forEach((el) => {
+    el.classList.add('fx-sw');
+    const ind = document.createElement('i'); ind.className = 'sw-ind ' + cls; ind.setAttribute('aria-hidden', 'true');
+    el._sw = [sel, shape === 'line']; el._ind = ind; el.prepend(ind);
+    const upd = () => place(el);
+    new ResizeObserver(upd).observe(el);
+    new MutationObserver(upd).observe(el, { attributes: true, attributeFilter: ['class', 'aria-pressed', 'hidden'], childList: true, subtree: true });
     document.fonts && document.fonts.ready.then(upd);
     upd();
-  });
-  const nav = () => document.body.classList.add('fx-nav');
-  document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('.ptabs a')) nav(); }, true);
-  addEventListener('popstate', nav);
+  }));
+
+  // ---- switched content: the old view leaves, the new one arrives ----
+  const css = getComputedStyle(root);
+  const EASE = css.getPropertyValue('--ease').trim() || 'ease';
+  const MOVE = (parseFloat(css.getPropertyValue('--move')) || .3) * 1000;
+  let quiet = false;
+  // key: what identifies the switcher. els: what changes. render: swaps the content.
+  // A second choice made while leaving replaces the first; only the latest is drawn.
+  window.swapView = (key, els, render) => {
+    if (reduce || !key) return render();
+    const pick = () => [].concat(typeof els === 'function' ? els() : els).filter((el) => el && el.offsetParent);
+    const my = key._turn = (key._turn || 0) + 1;
+    const out = key._out || (key._out = pick().map((el) => el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: MOVE / 3, easing: 'ease-in', fill: 'forwards' })));
+    Promise.all(out.map((a) => a.finished)).then(() => {
+      if (my !== key._turn) return;
+      key._out = null;
+      // The whole block fades in as one, so its rows skip the scroll reveal.
+      quiet = true;
+      render();
+      out.forEach((a) => a.cancel());
+      pick().forEach((el) => el.animate([{ opacity: 0, translate: '0 6px' }, { opacity: 1, translate: '0 0' }], { duration: MOVE, easing: EASE }));
+      setTimeout(() => { quiet = false; });
+    }).catch(() => { key._out = null; render(); });
+  };
 
   // ---- reveal-on-scroll, count-up, bar growth ----
   const REVEAL = '.stat,.heatcard,.search,section.blk>h2,.two>div,.card,.repo,.item,.empty,.crumbs a.ic,.rhead,.md';
@@ -99,9 +145,9 @@
   const seen = new WeakSet(), heatDone = new WeakSet();
   const watch = (el, k) => { if (seen.has(el)) return; seen.add(el); el._fx = k; if (k === 'rv') el.classList.add('rv'); io.observe(el); };
   const scan = () => {
-    setupBars();
+    setupSwitchers();
     if (reduce) return;
-    $$(REVEAL).forEach((el) => watch(el, 'rv'));
+    $$(REVEAL).forEach((el) => (quiet ? seen.add(el) : watch(el, 'rv')));
     $$('.bars,.stack').forEach((el) => {
       if (!seen.has(el)) { [...el.children].forEach((c, i) => c.style.setProperty('--i', i)); watch(el, 'go'); }
     });
@@ -113,7 +159,7 @@
     }
   };
   new MutationObserver((ms) => {
-    if (ms.some((m) => { const t = m.target.nodeType === 1 ? m.target : m.target.parentElement; return !(t && t.closest('#tip,#cmdk,.num')); })) scan();
+    if (ms.some((m) => { const t = m.target.nodeType === 1 ? m.target : m.target.parentElement; return !(t && t.closest('#tip,#cmdk,.num,.tz,#tzp')); })) scan();
   }).observe(document.body, { childList: true, subtree: true });
   scan();
 
@@ -134,13 +180,16 @@
     $$('#crumbs a').forEach((a) => out.push({ g: 'Accounts', t: a.getAttribute('title') || a.getAttribute('aria-label') || a.pathname, h: a.pathname === '/' ? 'Profile' : 'Organization', run: () => a.click() }));
     const gh = $('#link');
     if (gh && gh.href && !gh.href.endsWith('#')) out.push({ g: 'Links', t: 'Open on GitHub', h: gh.textContent.trim(), run: () => window.open(gh.href, '_blank', 'noopener') });
-    out.push({ g: 'Pages', t: 'Contributions', h: 'Other people’s repositories', run: () => { const a = document.createElement('a'); a.href = '/contribution'; document.body.append(a); a.click(); a.remove(); } });
+    const go = (href) => () => { const a = document.createElement('a'); a.href = href; document.body.append(a); a.click(); a.remove(); };
+    const hints = { contribution: 'Other people’s repositories', pr: 'Opened by Lapius7', issue: 'Opened by Lapius7' };
+    // The tab row on screen already offers these.
+    if (!ROUTES.viewOf(location.pathname)) Object.entries(ROUTES.views).forEach(([k, v]) => out.push({ g: 'Pages', t: v.name, h: hints[k], run: go(v.path) }));
     out.push({ g: 'Actions', t: 'Toggle theme', h: 'Light / dark', run: () => { const b = $('#theme'); b && b.click(); } });
     out.push({ g: 'Actions', t: 'Scroll to top', h: '', run: () => top.click() });
     $$('#rtabs a').forEach((a) => out.push({ g: 'Pages', t: a.firstChild.textContent.trim(), h: 'This repository', run: () => a.click() }));
     $$('#years button').forEach((b) => out.push({ g: 'Heatmap', t: 'Show ' + b.textContent.trim(), h: 'Contributions', run: () => b.click() }));
     $$('#repos a.repo').forEach((a) => {
-      const n = $('.rn', a); if (n) out.push({ g: 'Repositories', t: n.textContent.trim(), h: ($('.rd', a) || {}).textContent || '', run: () => a.click() });
+      const n = $('.rn', a); if (n) out.push({ g: 'Repositories', t: n.firstChild.textContent.trim(), h: ($('.rd', a) || {}).textContent || '', run: () => a.click() });
     });
     return out;
   };

@@ -12,6 +12,17 @@ const repoAttr = (url, orgs = []) => {
   if (m) return `href="/other-repos/${esc(`${m[1]}/${m[2]}${sub}`)}"`;
   return `href="${esc(url || '#')}" target="_blank" rel="noopener"`;
 };
+// Fork / archived / template marks for repository names. Icons: GitHub Octicons (MIT).
+const KINDS = [
+  ['isFork', 'Fork', 'M5 5.372v.878c0 .414.336.75.75.75h4.5a.75.75 0 0 0 .75-.75v-.878a2.25 2.25 0 1 1 1.5 0v.878a2.25 2.25 0 0 1-2.25 2.25h-1.5v2.128a2.251 2.251 0 1 1-1.5 0V8.5h-1.5A2.25 2.25 0 0 1 3.5 6.25v-.878a2.25 2.25 0 1 1 1.5 0ZM5 3.25a.75.75 0 1 0-1.5 0 .75.75 0 0 0 1.5 0Zm6.75.75a.75.75 0 1 0 0-1.5.75.75 0 0 0 0 1.5Zm-3 8.75a.75.75 0 1 0-1.5 0 .75.75 0 0 0 1.5 0Z'],
+  ['isArchived', 'Archived', 'M0 2.75C0 1.784.784 1 1.75 1h12.5c.966 0 1.75.784 1.75 1.75v1.5A1.75 1.75 0 0 1 14.25 6H1.75A1.75 1.75 0 0 1 0 4.25ZM1.75 7a.75.75 0 0 1 .75.75v5.5c0 .138.112.25.25.25h10.5a.25.25 0 0 0 .25-.25v-5.5a.75.75 0 0 1 1.5 0v5.5A1.75 1.75 0 0 1 13.25 15H2.75A1.75 1.75 0 0 1 1 13.25v-5.5A.75.75 0 0 1 1.75 7Zm0-4.5a.25.25 0 0 0-.25.25v1.5c0 .138.112.25.25.25h12.5a.25.25 0 0 0 .25-.25v-1.5a.25.25 0 0 0-.25-.25ZM6.25 8h3.5a.75.75 0 0 1 0 1.5h-3.5a.75.75 0 0 1 0-1.5Z'],
+  ['isTemplate', 'Template', 'M13.25 8a.75.75 0 0 1 .75.75v4.5a.75.75 0 0 1-.75.75h-2.5a.75.75 0 0 1 0-1.5h1.75v-2h-.75a.75.75 0 0 1 0-1.5h.75v-.25a.75.75 0 0 1 .75-.75ZM5 12.25a.25.25 0 0 1 .25-.25h3.5a.25.25 0 0 1 .25.25v3.25a.25.25 0 0 1-.4.2l-1.45-1.087a.249.249 0 0 0-.3 0L5.4 15.7a.25.25 0 0 1-.4-.2ZM2.75 8a.75.75 0 0 1 .75.75v.268c.083-.012.166-.018.25-.018h.5a.75.75 0 0 1 0 1.5h-.5a.25.25 0 0 0-.25.25v.75c0 .28.114.532.3.714a.75.75 0 1 1-1.05 1.072A2.495 2.495 0 0 1 2 11.5V8.75A.75.75 0 0 1 2.75 8ZM11 .75a.75.75 0 0 1 .75-.75h1.5a.75.75 0 0 1 .75.75v1.5a.75.75 0 0 1-1.5 0V1.5h-.75A.75.75 0 0 1 11 .75Zm-5 0A.75.75 0 0 1 6.75 0h2.5a.75.75 0 0 1 0 1.5h-2.5A.75.75 0 0 1 6 .75Zm0 9A.75.75 0 0 1 6.75 9h2.5a.75.75 0 0 1 0 1.5h-2.5A.75.75 0 0 1 6 9.75ZM4.992.662a.75.75 0 0 1-.636.848c-.436.063-.783.41-.846.846a.751.751 0 0 1-1.485-.212A2.501 2.501 0 0 1 4.144.025a.75.75 0 0 1 .848.637ZM2.75 4a.75.75 0 0 1 .75.75v1.5a.75.75 0 0 1-1.5 0v-1.5A.75.75 0 0 1 2.75 4Zm10.5 0a.75.75 0 0 1 .75.75v1.5a.75.75 0 0 1-1.5 0v-1.5a.75.75 0 0 1 .75-.75Z'],
+];
+const kinds = (r) => KINDS.filter(([k]) => r[k]).map(([, label, d]) => `<i class="kind" role="img" aria-label="${label}" title="${label}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="${d}"/></svg></i>`).join('');
+// Star count shown beside the name in lists; nothing for zero.
+const starCount = (v) => (v ? `<span class="rstars" role="img" aria-label="${v} star${v > 1 ? 's' : ''}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 .25a.75.75 0 0 1 .673.418l1.882 3.815 4.21.612a.75.75 0 0 1 .416 1.279l-3.046 2.97.719 4.192a.751.751 0 0 1-1.088.791L8 12.347l-3.766 1.98a.75.75 0 0 1-1.088-.79l.72-4.194L.818 6.374a.75.75 0 0 1 .416-1.28l4.21-.611L7.327.668A.75.75 0 0 1 8 .25Zm0 2.445L6.615 5.5a.75.75 0 0 1-.564.41l-3.097.45 2.24 2.184a.75.75 0 0 1 .216.664l-.528 3.084 2.769-1.456a.75.75 0 0 1 .698 0l2.77 1.456-.53-3.084a.75.75 0 0 1 .216-.664l2.24-2.183-3.096-.45a.75.75 0 0 1-.564-.41L8 2.694Z"/></svg>${v.toLocaleString('en-US')}</span>` : '');
+const forkedFrom = (r) => (r.isFork && r.parent ? `<div class="kfrom">forked from ${esc(r.parent)}</div>` : '');
+
 const WD = ['Sundays','Mondays','Tuesdays','Wednesdays','Thursdays','Fridays','Saturdays'];
 const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 // Keep the current scroll position valid while the content of `el` is being replaced.
@@ -40,6 +51,67 @@ const drawCrumbs = (el, items, login) => {
   });
 };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// ---- clock: the header time and the sky follow the chosen IANA time zone, or the visitor's own ----
+const TZ = (() => {
+  // Time is read once at load, then advanced with the monotonic clock (no polling of Date).
+  const T0 = Date.now(), P0 = performance.now();
+  const now = () => T0 + (performance.now() - P0);
+  const local = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { return ''; } })();
+  const fmts = new Map();
+  // Minutes east of UTC at instant `ms`, daylight saving included. Throws on an unknown zone.
+  const offsetAt = (zone, ms = now()) => {
+    if (!zone) return -new Date(ms).getTimezoneOffset();
+    let f = fmts.get(zone);
+    if (!f) fmts.set(zone, f = new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' }));
+    const q = {};
+    for (const a of f.formatToParts(ms)) q[a.type] = +a.value;
+    return Math.round((Date.UTC(q.year, q.month - 1, q.day, q.hour % 24, q.minute, q.second) - Math.floor(ms / 1000) * 1000) / 60000);
+  };
+  const clamp = (v) => Math.min(1, Math.max(0, v));
+  // Sun elevation as a sine of the hour (sunrise ~6, sunset ~18); daylight and glow are smooth functions of it.
+  const phaseOf = (h) => {
+    const el = Math.sin(Math.PI * (h - 6) / 12), t = clamp((el + 0.3) / 0.7);
+    return { k: t * t * (3 - 2 * t), warm: Math.exp(-Math.pow(el / 0.3, 2)), name: el > 0.45 ? 'Day' : el > -0.3 ? (((h % 24) + 24) % 24 < 12 ? 'Dawn' : 'Dusk') : 'Night' };
+  };
+  const hourAt = (off, ms = now()) => (((ms / 3600000 + off / 60) % 24) + 24) % 24;
+  const utc = (off) => { const a = Math.abs(off); return 'UTC' + (off < 0 ? '−' : '+') + Math.floor(a / 60) + (a % 60 ? ':' + String(a % 60).padStart(2, '0') : ''); };
+  const read = () => {
+    try { const v = JSON.parse(localStorage.getItem('tz')); if (v && v.z) { offsetAt(v.z); return { z: v.z, n: String(v.n || '') }; } } catch {}
+    return null;
+  };
+  let pick = read(), anim = null, raf = 0;
+  const subs = new Set();
+  const emit = () => subs.forEach((f) => f());
+  const target = () => offsetAt(pick && pick.z);
+  // The offset on screen: eased from the previous zone to the new one so digits and sky flow instead of jumping.
+  const shown = () => {
+    if (!anim) return target();
+    const t = clamp((performance.now() - anim.t) / anim.d), e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(2 - 2 * t, 3) / 2;
+    return anim.from + (target() - anim.from) * e;
+  };
+  const step = () => {
+    if (anim && performance.now() - anim.t >= anim.d) anim = null;
+    emit();
+    if (anim) raf = requestAnimationFrame(step);
+  };
+  const apply = (next) => {
+    const from = shown();
+    pick = next;
+    cancelAnimationFrame(raf);
+    const gap = Math.abs(target() - from);
+    anim = gap && !matchMedia('(prefers-reduced-motion: reduce)').matches ? { from, t: performance.now(), d: Math.min(2000, 900 + gap) } : null;
+    step();
+  };
+  const set = (z, n) => {
+    const next = z ? { z, n: n || '' } : null;
+    try { if (next) localStorage.setItem('tz', JSON.stringify(next)); else localStorage.removeItem('tz'); } catch {}
+    apply(next);
+  };
+  addEventListener('storage', (e) => { if (e.key === 'tz' || e.key === null) apply(read()); });
+  const tick = () => { if (!anim) emit(); setTimeout(tick, 60000 - (now() % 60000) + 20); };
+  setTimeout(tick, 60000 - (now() % 60000) + 20);
+  return { now, local, offsetAt, phaseOf, hourAt, utc, set, shown, target, get pick() { return pick; }, moving: () => !!anim, on: (f) => { subs.add(f); return () => subs.delete(f); } };
+})();
 // ---- banner: a halftone dot sky with soft drifting clouds; the cursor leaves a glowing wake ----
 const banner = (() => {
   const CELL = 7;
@@ -47,12 +119,12 @@ const banner = (() => {
     dark: {
       sky: [[0, [8, 12, 34]], [0.4, [20, 28, 74]], [0.75, [52, 42, 102]], [1, [104, 66, 124]]],
       cloud: [186, 178, 236], warm: [255, 188, 168], shade: [26, 30, 78], rim: [236, 232, 255],
-      glow: [196, 208, 255], glowAt: [0.82, 0.2], glowA: 0.2, glowR: 240, star: true, accent: [255, 196, 226],
+      glow: [196, 208, 255], glowAt: [0.82, 0.2], glowA: 0.2, glowR: 240, star: 1, accent: [255, 196, 226],
     },
     light: {
       sky: [[0, [112, 190, 242]], [0.45, [164, 214, 246]], [0.8, [222, 238, 250]], [1, [252, 244, 236]]],
       cloud: [255, 255, 255], warm: [255, 226, 206], shade: [150, 178, 214], rim: [255, 255, 255],
-      glow: [255, 250, 236], glowAt: [0.14, 0.18], glowA: 0.45, glowR: 280, star: false, accent: [255, 176, 138],
+      glow: [255, 250, 236], glowAt: [0.14, 0.18], glowA: 0.45, glowR: 280, star: 0, accent: [255, 176, 138],
     },
   };
   const mix = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
@@ -71,21 +143,12 @@ const banner = (() => {
     for (let i = 1; i < stops.length; i++) if (v <= stops[i][0]) return mix(stops[i - 1][1], stops[i][1], (v - stops[i - 1][0]) / (stops[i][0] - stops[i - 1][0]));
     return stops[stops.length - 1][1];
   };
-  // Sky follows the visitor's local clock: night -> dawn -> day -> dusk, blended from the two palettes above.
-  // Local time is read once at load, then advanced with the monotonic clock (no polling of Date).
-  const T0 = Date.now(), P0 = performance.now();
-  const clockNow = () => new Date(T0 + (performance.now() - P0));
-  const hourNow = () => { const d = clockNow(); return d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600; };
-  // Continuous: sun elevation as a sine of the hour (sunrise ~6, sunset ~18); daylight and glow are smooth functions of it.
-  const phaseOf = (h) => {
-    const el = Math.sin(Math.PI * (h - 6) / 12);
-    const k = smooth(-0.3, 0.4, el), warm = Math.exp(-Math.pow(el / 0.3, 2));
-    return { k, warm, name: el > 0.45 ? 'Day' : el > -0.05 ? (h < 12 ? 'Dawn' : 'Dusk') : el > -0.3 ? (h < 12 ? 'Dawn' : 'Dusk') : 'Night' };
-  };
+  // Sky follows the clock above: night -> dawn -> day -> dusk, blended from the two palettes.
+  const hourNow = () => TZ.hourAt(TZ.shown());
   const mixAny = (a, b, k) => typeof a === 'number' ? a + (b - a) * k : typeof a === 'boolean' ? (k < 0.5 ? a : b)
     : Array.isArray(a) && Array.isArray(a[0]) ? a.map((st, i) => [st[0], mix(st[1], b[i][1], k)]) : mix(a, b, k);
   const themeNow = () => {
-    const { k, warm } = phaseOf(hourNow()), T = {};
+    const { k, warm } = TZ.phaseOf(hourNow()), T = {};
     for (const key of Object.keys(THEMES.dark)) T[key] = mixAny(THEMES.dark[key], THEMES.light[key], k);
     if (warm > 0.01) {
       const tint = [255, 150, 108];
@@ -94,18 +157,39 @@ const banner = (() => {
     }
     return T;
   };
-  // Compact local-time chip in the banner corner.
+  // Clock chip in the banner corner; pressing it opens the time zone picker (tzpick.js, loaded on demand).
   const tzChip = (host) => {
     if (!host || host.querySelector('.tz')) return;
-    const el = document.createElement('div'); el.className = 'tz'; host.appendChild(el);
-    const abbr = (() => { try { return new Intl.DateTimeFormat('en-US', { timeZoneName: 'short' }).formatToParts(new Date()).find((p) => p.type === 'timeZoneName').value; } catch { return ''; } })();
+    const el = document.createElement('button'); el.type = 'button'; el.className = 'tz'; el.setAttribute('aria-haspopup', 'dialog'); el.setAttribute('aria-expanded', 'false');
+    el.innerHTML = '<i class="tz-dot"></i><b></b><span></span><svg viewBox="0 0 10 6" aria-hidden="true"><path d="M1 1l4 4 4-4"/></svg>';
+    host.appendChild(el);
+    const [dot, time, info] = el.children;
+    const abbr = (zone) => { try { const v = new Intl.DateTimeFormat('en-US', { timeZone: zone || undefined, timeZoneName: 'short' }).formatToParts(TZ.now()).find((p) => p.type === 'timeZoneName').value; return /^(GMT|UTC)/.test(v) ? '' : v; } catch { return ''; } };
+    let key = '', head = '', failed = false;
     const paint = () => {
-      const d = clockNow(), off = -d.getTimezoneOffset(), sign = off >= 0 ? '+' : '-', ao = Math.abs(off);
-      const utc = 'UTC' + sign + Math.floor(ao / 60) + (ao % 60 ? ':' + String(ao % 60).padStart(2, '0') : '');
-      const ph = phaseOf(hourNow());
-      el.innerHTML = `<i class="tz-dot" data-p="${ph.name}"></i><b>${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}</b><span>${abbr && !/^GMT[+-]/.test(abbr) ? abbr + ' · ' : ''}${utc} · ${ph.name}</span>`;
+      const p = TZ.pick, off = TZ.shown(), to = TZ.target(), ms = TZ.now(), d = new Date(ms + off * 60000);
+      const ph = TZ.phaseOf(TZ.hourAt(off, ms));
+      const days = Math.floor((ms + off * 60000) / 864e5) - Math.floor((ms + TZ.offsetAt('', ms) * 60000) / 864e5);
+      const hm = d.toISOString().slice(11, 16);
+      // The name, abbreviation and UTC label belong to the destination; time, phase and date flow towards it.
+      const narrow = innerWidth <= 640, k = (p ? p.z + p.n : '') + to + innerWidth;
+      if (k !== key) { key = k; const a = narrow ? '' : abbr(p && p.z); head = [p && p.n, a, TZ.utc(to)].filter(Boolean).join(' · '); }
+      const text = failed ? 'Couldn’t load. Try again' : head + ' · ' + ph.name + (p && days ? ' · ' + (days > 0 ? '+' : '−') + Math.abs(days) + 'd' : '');
+      if (time.textContent !== hm) time.textContent = hm;
+      if (info.textContent !== text) info.textContent = text;
+      // On narrow screens the city gives way, so the offset and the phase of day stay readable.
+      if (narrow && p && p.n && info.scrollWidth > info.clientWidth) info.textContent = text.slice(p.n.length + 3);
+      if (dot.dataset.p !== ph.name) dot.dataset.p = ph.name;
+      if (!TZ.moving()) el.setAttribute('aria-label', `${hm} ${head}, ${ph.name}. Change time zone`);
     };
-    paint(); const tick = () => { paint(); setTimeout(tick, 60000 - (clockNow().getSeconds() * 1000 + clockNow().getMilliseconds()) + 20); }; setTimeout(tick, 60000 - (clockNow().getSeconds() * 1000 + clockNow().getMilliseconds()) + 20);
+    TZ.on(paint); paint(); new ResizeObserver(paint).observe(el); matchMedia('(max-width: 640px)').addEventListener('change', paint);
+    const script = (src) => new Promise((ok, no) => { const t = document.createElement('script'); t.src = src; t.async = false; t.onload = ok; t.onerror = () => { t.remove(); no(); }; document.head.append(t); });
+    let loading = null;
+    const load = () => loading || (loading = Promise.all([script('/tz-data.js?v=20261224loc1'), script('/tzpick.js?v=20261224loc1')]).catch((e) => { loading = null; throw e; }));
+    ['pointerenter', 'focus', 'touchstart'].forEach((t) => el.addEventListener(t, () => load().catch(() => {}), { passive: true }));
+    // Fetched while the page is idle, so the first click opens without waiting.
+    (window.requestIdleCallback || ((f) => setTimeout(f, 1200)))(() => load().catch(() => {}));
+    el.onclick = () => { el.setAttribute('aria-busy', 'true'); load().then(() => { failed = false; paint(); window.tzPicker(el); }, () => { failed = true; paint(); }).finally(() => el.removeAttribute('aria-busy')); };
   };
   const WAKE_R = 5, DECAY = 0.95;
 
@@ -156,9 +240,9 @@ const banner = (() => {
             col = mix(base, cc, 0.5 + 0.5 * d); rad = 0.7 + d * 2.7; alpha = 0.5 + d * 0.5;
           } else {
             col = mix(base, [255, 255, 255], 0.22); rad = 0.55 + hs * 0.5 + (1 - vy) * 0.35; alpha = 0.45;
-            if (T.star && hs > 0.982 - (1 - vy) * 0.012) {
+            if (T.star > 0.02 && hs > 0.982 - (1 - vy) * 0.012) {
               const tw = 0.5 + 0.5 * Math.sin(t * (1 + hs * 3) + hs * 40);
-              col = [235, 240, 255]; rad = 0.9 + tw * 0.9; alpha = 0.35 + tw * 0.65;
+              col = mix(col, [235, 240, 255], T.star); rad += (0.9 + tw * 0.9 - rad) * T.star; alpha += (0.35 + tw * 0.65 - alpha) * T.star;
             }
           }
           if (e > 0.01) { col = mix(col, T.accent, clamp(e) * 0.85); rad += e * 2.2; alpha = Math.min(1, alpha + e * 0.5); }
@@ -190,11 +274,13 @@ const banner = (() => {
       pq = q; pr = r;
     };
     const leave = () => { pq = pr = -1; };
+    // Without the animation loop the sky still has to follow a newly chosen zone.
+    const unsub = still ? TZ.on(() => { if (w) draw(performance.now()); }) : () => {};
     const ro = new ResizeObserver(() => { if (fit()) draw(performance.now()); });
     ro.observe(c);
     if (fit()) draw(performance.now());
     if (!still) { raf = requestAnimationFrame(loop); addEventListener('pointermove', move, { passive: true }); document.addEventListener('pointerleave', leave); }
-    stop = () => { cancelAnimationFrame(raf); ro.disconnect(); removeEventListener('pointermove', move); document.removeEventListener('pointerleave', leave); };
+    stop = () => { unsub(); cancelAnimationFrame(raf); ro.disconnect(); removeEventListener('pointermove', move); document.removeEventListener('pointerleave', leave); };
   };
 })();
 

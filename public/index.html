@@ -20,7 +20,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#141414">
 <link rel="stylesheet" href="/fonts/fonts.css?v=20261223">
-<link rel="stylesheet" href="/style.css?v=20261223r">
+<link rel="stylesheet" href="/style.css?v=20261224ui1">
 </head>
 <body class="loading">
 <div class="banner"><canvas id="bn"></canvas></div>
@@ -57,7 +57,7 @@
         <div class="dow"><span></span><span>Mon</span><span></span><span>Wed</span><span></span><span>Fri</span><span></span><span></span></div>
         <div class="heat-scroll" id="heatscroll"><div class="months" id="months"></div><div class="cells" id="cells"></div></div>
       </div>
-      <div class="heat-foot"><span id="heatnote"></span>
+      <div class="heat-foot">
         <span class="legend">Less <i style="background:var(--l0)"></i><i style="background:var(--l1)"></i><i style="background:var(--l2)"></i><i style="background:var(--l3)"></i><i style="background:var(--l4)"></i> More</span></div>
     </div>
     <div class="extra" id="extra"></div>
@@ -109,19 +109,23 @@
   <p class="foot2" id="foot"></p>
 </main>
 
-<script src="/common.js?v=20261223r"></script>
+<script src="/routes.js?v=20261223r"></script>
+<script src="/common.js?v=20261224loc1"></script>
 <script type="text/page">
 let repos = [];
 
 const PANES = ['overview', 'work', 'activity', 'repos', 'gists', 'sourcebin'];
 const paneFromPath = () => { const p = location.pathname.replace(/\//g, ''); return PANES.includes(p) ? p : 'overview'; };
-function showPane(p){
+function showPane(p, move){
   keepScroll($('app'));
   document.querySelectorAll('#ptabs a').forEach(a => { const on = a.dataset.p === p; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
-  document.querySelectorAll('.pane').forEach(el => { el.hidden = el.dataset.p !== p; });
-  if (p === 'overview' && typeof heatData !== 'undefined' && heatData) drawHeat(heatData.days, heatData.total, heatData.rolling);
+  const draw = () => {
+    document.querySelectorAll('.pane').forEach(el => { el.hidden = el.dataset.p !== p; });
+    if (p === 'overview' && typeof heatData !== 'undefined' && heatData) drawHeat(heatData.days, heatData.total, heatData.rolling);
+  };
+  if (move && window.swapView) swapView($('ptabs'), () => [...document.querySelectorAll('.pane')], draw); else draw();
 }
-addEventListener('popstate', () => showPane(paneFromPath()));
+addEventListener('popstate', () => showPane(paneFromPath(), true));
 // ---- render ----
 let S = null;
 const delta = (cur, prev, label) => {
@@ -167,6 +171,9 @@ function drawHeat(days, total, rolling){
     const m = +d.date.slice(5, 7) - 1, col = Math.floor((i + first) / 7);
     if (d.weekday === 0 && m !== lastM && col < cols - 1) { months += `<span style="left:${col * (cs + gap)}px">${MON[m]}</span>`; lastM = m; }
   });
+  // a resize redraws the same year: keep the cells still
+  const drawn = `${days[0].date}:${rolling}:${total}`;
+  $('cells').classList.toggle('still', heat.dataset.drawn === drawn); heat.dataset.drawn = drawn;
   $('cells').innerHTML = cells; $('months').innerHTML = months;
   // 狭い幅では横スクロール。年が変わったときだけ最新週へ寄せ、resize では位置を保つ
   const sc = $('heatscroll'), key = `${days[0].date}:${rolling}`;
@@ -174,7 +181,6 @@ function drawHeat(days, total, rolling){
   $('yeartotal').textContent = `${total.toLocaleString()} contributions ${rolling ? 'in the last year' : 'in ' + heatYear}`;
   const act = days.filter(d => d.count > 0).length;
   $('heatsub').textContent = `${act} active days · ${days[0].date} → ${days[days.length - 1].date}`;
-  $('heatnote').textContent = 'Hover a cell for details';
 }
 addEventListener('resize', () => { if (heatData) drawHeat(heatData.days, heatData.total, heatData.rolling); });
 
@@ -192,14 +198,16 @@ $('heat').addEventListener('mouseleave', () => { tip.style.opacity = 0; });
 function drawYears(){
   const y = new Date().getFullYear();
   const opts = Array.from({ length: 6 }, (_, i) => [String(y - i), String(y - i)]);
-  $('years').innerHTML = opts.map(([v, l]) => `<button data-y="${v}" class="${v === heatYear ? 'on' : ''}">${l}</button>`).join('');
+  const box = $('years');
+  if (box.querySelectorAll('button').length !== opts.length) box.innerHTML = opts.map(([v, l]) => `<button type="button" data-y="${v}">${l}</button>`).join('');
+  box.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.y === heatYear)));
 }
 $('years').addEventListener('click', async (e) => {
   const b = e.target.closest('button'); if (!b) return;
   heatYear = b.dataset.y; drawYears();
   const pick = heatYear;
   $('heat').setAttribute('aria-busy', 'true');
-  try { const y = await api('/api/year?y=' + pick); if (heatYear === pick) drawHeat(y.days, y.total, false); }
+  try { const y = await api('/api/year?y=' + pick); if (heatYear === pick) swapView($('years'), [document.querySelector('.heat-title'), $('heat')], () => drawHeat(y.days, y.total, false)); }
   catch { if (heatYear === pick) $('yeartotal').textContent = `Failed to load ${pick}. Press the year again to retry`; }
   if (heatYear === pick) $('heat').removeAttribute('aria-busy');
 });
@@ -223,7 +231,9 @@ function drawOpen(k, page){
     + (pages > 1 ? `<div class="pager"><button data-d="-1"${openPage === 0 ? ' disabled' : ''}>Prev</button><span>${openPage + 1} / ${pages} · ${o.total} total</span><button data-d="1"${openPage >= pages - 1 ? ' disabled' : ''}>Next</button></div>` : '') : '<div class="empty">Nothing here</div>';
 }
 $('openlist').addEventListener('click', (e) => {
-  const b = e.target.closest('.pager button'); if (b && !b.disabled) drawOpen(openKey, openPage + Number(b.dataset.d));
+  const b = e.target.closest('.pager button'); if (!b || b.disabled) return;
+  openPage += Number(b.dataset.d);
+  swapView($('tabs'), [$('openlist')], () => drawOpen(openKey, openPage));
 });
 
 function render(s){
@@ -234,7 +244,7 @@ function render(s){
   $('avatar').src = s.user.avatar;
   $('name').textContent = s.user.name || s.user.login;
   $('link').href = s.user.url; $('link').textContent = '@' + s.user.login;
-  $('meta').innerHTML = [['followers', s.user.followers], ['following', s.user.following], ['stars', s.user.stars], ['gists', s.user.gists]].map(([k, v]) => `<a href="/${k}"><b>${v}</b> ${k}</a>`).join('') + '<a href="/contribution">contributions to others</a>';
+  $('meta').innerHTML = [['followers', s.user.followers], ['following', s.user.following], ['stars', s.user.stars], ['gists', s.user.gists]].map(([k, v]) => `<a href="/${k}"><b>${v}</b> ${v === 1 ? k.replace(/(star|gist|follower)s$/, '$1') : k}</a>`).join('') + '<a href="/contribution">contributions to others</a>';
   drawCrumbs($('crumbs'), [{ login: s.user.login, avatarUrl: s.user.avatar, href: '/', org: false }, ...s.user.orgs.map(n => ({ ...n, href: '/org/' + n.login, org: true }))], s.user.login);
   document.title = `${s.user.name || s.user.login} · GitHub`;
 
@@ -269,12 +279,12 @@ function render(s){
   $('langstack').innerHTML = ls; $('langkey').innerHTML = lk;
 
   $('pinnedblk').hidden = !s.pinned.length;
-  $('pinned').innerHTML = s.pinned.map(r => `<a class="card" ${repoAttr(r.url, s.user.orgs)}><div class="rn">${esc(r.name)}</div><div class="rd">${esc(r.description || '')}</div><div class="rd" style="margin-top:8px">${r.primaryLanguage ? `<span class="dot" style="background:${esc(r.primaryLanguage.color||'#888')}"></span>${esc(r.primaryLanguage.name)} · ` : ''}★ ${r.stargazerCount} · ⑂ ${r.forkCount}</div></a>`).join('');
+  $('pinned').innerHTML = s.pinned.map(r => `<a class="card" ${repoAttr(r.url, s.user.orgs)}><div class="rn">${esc(r.name)}${kinds(r)}</div>${forkedFrom(r)}<div class="rd">${esc(r.description || '')}</div><div class="rd" style="margin-top:8px">${r.primaryLanguage ? `<span class="dot" style="background:${esc(r.primaryLanguage.color||'#888')}"></span>${esc(r.primaryLanguage.name)} · ` : ''}★ ${r.stargazerCount} · ⑂ ${r.forkCount}</div></a>`).join('');
 
   if (!s.gists.length) $('gists').innerHTML = '<div class="src-empty">No public gists</div>'; else 
   $('gists').innerHTML = s.gists.map(g => { const f = g.files[0] || {}; const more = g.files.length > 1 ? ` <span class="pill">+${g.files.length - 1}</span>` : '';
-    return `<a class="repo" href="/gists/${esc(g.id)}"><div><div class="rn">${esc(f.name || g.id)}${more}</div><div class="rd">${esc(g.description || '')}</div></div>
-    <div class="rm">${f.lang ? `<span class="dot" style="background:${esc(f.color || '#888')}"></span>${esc(f.lang)}` : ''}${g.stars ? ` · ★ ${g.stars}` : ''}<br>${new Date(g.pushedAt).toLocaleDateString()}</div></a>`; }).join('');
+    return `<a class="repo" href="/gists/${esc(g.id)}"><div><div class="rn">${esc(f.name || g.id)}${more}${starCount(g.stars)}</div><div class="rd">${esc(g.description || '')}</div></div>
+    <div class="rm">${f.lang ? `<span class="dot" style="background:${esc(f.color || '#888')}"></span>${esc(f.lang)}<br>` : ''}${new Date(g.pushedAt).toLocaleDateString()}</div></a>`; }).join('');
 
   drawOpen(document.querySelector('#tabs button.on')?.dataset.k || 'prs');
   $('events').innerHTML = s.events.map(e => `<a class="item" ${repoAttr(e.url, s.user.orgs)}><div><div class="t">${esc(e.text)}</div>${e.detail ? `<div class="s">${esc(e.detail)}</div>` : ''}</div><div class="r">${ago(e.at)}</div></a>`).join('') || '<div class="empty">No recent public activity</div>';
@@ -290,8 +300,8 @@ function drawRepos(){
   const list = repos.filter(r => !q || (r.name + ' ' + (r.description||'')).toLowerCase().includes(q));
   $('repocount').textContent = `${list.length} / ${repos.length}`;
   $('repos').innerHTML = list.map(r => `<a class="repo" href="/repos/${esc(r.name)}">
-    <div><div class="rn">${esc(r.name)}</div><div class="rd">${esc(r.description || '')}</div></div>
-    <div class="rm">${r.primaryLanguage ? `<span class="dot" style="background:${esc(r.primaryLanguage.color||'#888')}"></span>${esc(r.primaryLanguage.name)}` : ''}${r.stargazerCount ? ` · ★ ${r.stargazerCount}` : ''}<br>${new Date(r.pushedAt).toLocaleDateString()}</div></a>`).join('')
+    <div><div class="rn">${esc(r.name)}${kinds(r)}${starCount(r.stargazerCount)}</div>${forkedFrom(r)}<div class="rd">${esc(r.description || '')}</div></div>
+    <div class="rm">${r.primaryLanguage ? `<span class="dot" style="background:${esc(r.primaryLanguage.color||'#888')}"></span>${esc(r.primaryLanguage.name)}<br>` : ''}${new Date(r.pushedAt).toLocaleDateString()}</div></a>`).join('')
     || '<div class="rd" style="padding:12px 0">No match</div>';
 }
 
@@ -307,14 +317,17 @@ function prefetch(s){
   });
 }
 let loadGen = 0; // only the newest period choice may draw
-async function load(){
+// chosen: picked from period menu, so figures swap instead of just appearing
+async function load(chosen){
   const g = ++loadGen;
   document.querySelector('.err')?.remove();
   $('app').setAttribute('aria-busy', 'true');
   try {
     const s = await api('/api/stats?period=' + $('period').value);
     if (g !== loadGen) return;
-    render(s); prefetch(s);
+    if (chosen === true && window.swapView) swapView($('period'), [$('stats')], () => { if (g === loadGen) render(s); });
+    else render(s);
+    prefetch(s);
   } catch {
     if (g !== loadGen) return;
     document.body.classList.remove('loading'); $('app').classList.remove('skeleton');
@@ -323,9 +336,13 @@ async function load(){
   }
   $('app').removeAttribute('aria-busy');
 }
-$('period').onchange = load;
-$('repo').onchange = drawStats;
-$('tabs').onclick = (e) => e.target.dataset.k && drawOpen(e.target.dataset.k);
+$('period').onchange = () => load(true);
+$('repo').onchange = () => swapView($('repo'), [$('stats')], drawStats);
+$('tabs').onclick = (e) => {
+  const b = e.target.closest('button'); if (!b || b.classList.contains('on')) return;
+  document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x === b));
+  swapView($('tabs'), [$('openlist')], () => drawOpen(b.dataset.k));
+};
 $('q').oninput = drawRepos;
 // ---- SourceBin tab (public bins from /api/bins) ----
 let bins = [], binShown = 20;
@@ -349,10 +366,10 @@ async function loadBins(){
 loadBins();
 
 load();
-window.SPA_PAGE = { owns: (p) => /^\/(overview|work|activity|repos|gists|sourcebin)?\/?$/.test(p), nav: (u) => { history.pushState(null, '', u); showPane(paneFromPath()); } };
+window.SPA_PAGE = { owns: (p) => /^\/(overview|work|activity|repos|gists|sourcebin)?\/?$/.test(p), nav: (u) => { history.pushState(null, '', u); showPane(paneFromPath(), true); } };
 </script>
-<script src="/router.js?v=20261223r"></script>
-<script src="/fx.js?v=20261223r"></script>
+<script src="/router.js?v=20261224ui1"></script>
+<script src="/fx.js?v=20261224ui1"></script>
 <script src="/fx2.js?v=20261223h"></script>
 </body>
 </html>

@@ -20,7 +20,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#141414">
 <link rel="stylesheet" href="/fonts/fonts.css?v=20261223">
-<link rel="stylesheet" href="/style.css?v=20261223r">
+<link rel="stylesheet" href="/style.css?v=20261224ui1">
 </head>
 <body class="loading">
 <div class="banner"><canvas id="bn"></canvas></div>
@@ -31,6 +31,7 @@
     <a class="back" href="/repos">← Repositories</a>
     <header class="rhead">
       <h1 id="rname"></h1>
+      <p class="kfrom" id="rfork" hidden></p>
       <p class="rdesc" id="rdesc"></p>
       <dl class="why" id="why" aria-label="Why this repository is here" hidden></dl>
       <div class="chips" id="chips"></div>
@@ -57,7 +58,8 @@
   </div>
   <div class="err" id="err" hidden>Repository not found</div>
 </main>
-<script src="/common.js?v=20261223r"></script>
+<script src="/routes.js?v=20261223r"></script>
+<script src="/common.js?v=20261224loc1"></script>
 <script type="text/page">
 (async () => {
   // Why a repository owned by someone else is on this site: one row per kind of involvement.
@@ -68,7 +70,7 @@
       (list.length > MAX ? `${all}+${list.length - MAX} more ↗</a>` : '');
     const rows = [
       v.member && ['Organization', `<a href="/org/${esc(v.member)}">${esc(v.user)} is a member of ${esc(v.member)}</a>`],
-      v.commits && ['Commits', `<span>${Number(v.commits).toLocaleString()} by ${esc(v.user)}</span>`],
+      v.commits && ['Commits', `<a href="${esc(d.base)}/commits" data-mine>${Number(v.commits).toLocaleString()} by ${esc(v.user)}</a>`],
       v.prs && ['Pull requests', links(v.prs)],
       v.issues && ['Issues', links(v.issues)],
       v.reviews && ['Reviewed', links(v.reviews)],
@@ -83,15 +85,18 @@
   const p = location.pathname.replace(/^\/org\/([^/]+)\/repos\//, '$1/').replace(/^\/(?:other-)?repos\//, '').split('/').filter(Boolean);
   try {
     const d = await api('/api/repo?name=' + encodeURIComponent(p.join('/')) + (location.pathname.startsWith('/repos/') ? '' : '&full=1'));
-    $('rname').innerHTML = `<span>${esc(d.owner)}/</span>${esc(d.name)}`;
+    const kr = { ...d, isArchived: d.archived };
+    $('rname').innerHTML = `<span>${esc(d.owner)}/</span>${esc(d.name)}${kinds(kr)}`;
+    $('rfork').hidden = !(d.isFork && d.parent);
+    $('rfork').innerHTML = d.isFork && d.parent ? `forked from <a ${repoAttr('https://github.com/' + d.parent)}>${esc(d.parent)}</a>` : '';
     $('rdesc').textContent = d.description || '';
     const n = (x) => Number(x).toLocaleString();
     const base = d.base;
     $('chips').innerHTML = [
       d.language && `<span class="chip"><i class="dot" style="background:${esc(d.langColor || '#888')}"></i>${esc(d.language)}</span>`,
       `<a class="chip" href="${base}/stars">★ ${n(d.stars)}</a>`, `<a class="chip" href="${base}/forks">⑂ ${n(d.forks)}</a>`,
-      `<a class="chip" href="${base}/issues">${n(d.issues)} issues</a>`, d.license && `<a class="chip" href="${base}/license">${esc(d.license)}</a>`,
-      d.archived && `<span class="chip">archived</span>`, `<span class="chip">updated ${ago(d.pushedAt)}</span>`,
+      `<a class="chip" href="${base}/issues">${n(d.issues)} ${d.issues === 1 ? 'issue' : 'issues'}</a>`, d.license && `<a class="chip" href="${base}/license">${esc(d.license)}</a>`,
+      `<span class="chip">updated ${ago(d.pushedAt)}</span>`,
     ].filter(Boolean).join('');
     $('topics').innerHTML = d.topics.map((t) => `<span class="topic">${esc(t)}</span>`).join('');
     $('acts').innerHTML = `<a class="btn pri" href="${esc(d.url)}" target="_blank" rel="noopener">Open on GitHub ↗</a>` +
@@ -138,7 +143,7 @@
     const FULL = !d.base.startsWith('/repos/');
     if (FULL) {
       const back = document.querySelector('.back'), org = d.base.startsWith('/org/');
-      back.href = org ? '/org/' + d.owner : '/contribution'; back.textContent = '← ' + (org ? d.owner : 'Contributions');
+      back.href = org ? '/org/' + d.owner : ROUTES.views.contribution.path; back.textContent = '← ' + (org ? d.owner : 'Contributions');
     }
     if (d.involve) $('why').innerHTML = involvedRows(d);
     $('why').hidden = !d.involve;
@@ -156,6 +161,7 @@
         const part = lc(r[2]);
         if (['pull', 'pulls', 'issue', 'issues'].includes(w) && /^\d{1,7}$/.test(r[1] || '') && (r.length === 2 || (r.length === 3 && ['files', 'commits'].includes(part)))) return { sub: 'thread', tab: 'issues', n: r[1], part, key: 'thread:' + r[1] };
         if ((w === 'commit' || w === 'commits') && r.length === 2 && /^[0-9a-f]{7,40}$/i.test(r[1])) return { sub: 'commit', tab: null, sha: r[1], key: 'commit:' + lc(r[1]) };
+        if (r.length === 1 && w === 'commits' && d.involve) return { sub: 'mine', tab: null, key: 'mine' };
         if (r.length === 1 && Object.hasOwn(SUBS, w)) return { sub: SUBS[w], tab: SUBS[w], key: SUBS[w] };
       }
       return { sub: '', tab: '', key: '' };
@@ -172,7 +178,7 @@
       const q = flt.trim().toLowerCase(), nm = (t) => t.p.split('/').pop();
       const rows = (kids[curDir] || []).slice().sort((a, b) => b.d - a.d || a.p.localeCompare(b.p)).filter((t) => !q || nm(t).toLowerCase().includes(q));
       const up = curDir && !q ? `<a class="fr up" href="${esc(href(curDir.includes('/') ? curDir.slice(0, curDir.lastIndexOf('/')) : ''))}"><span class="fi">${SV.up}</span><span class="nm">Parent directory</span></a>` : '';
-      $('files').innerHTML = up + rows.map((t, i) => `<a class="fr${t.p === openPath ? ' on' : ''}" style="--i:${Math.min(i, 14)}" href="${esc(href(t.p))}" data-p="${esc(t.p)}">${ico(t.p, t.d)}<span class="nm">${esc(nm(t))}</span><span class="sz">${t.d ? (kids[t.p] || []).length + ' items' : fmt(t.s)}</span></a>`).join('') || `<div class="src-empty">${q ? 'No matching files' : 'Empty'}</div>`;
+      $('files').innerHTML = up + rows.map((t, i) => `<a class="fr${t.p === openPath ? ' on' : ''}" style="--i:${Math.min(i, 14)}" href="${esc(href(t.p))}" data-p="${esc(t.p)}">${ico(t.p, t.d)}<span class="nm">${esc(nm(t))}</span><span class="sz">${t.d ? (kids[t.p] || []).length + ((kids[t.p] || []).length === 1 ? ' item' : ' items') : fmt(t.s)}</span></a>`).join('') || `<div class="src-empty">${q ? 'No matching files' : 'Empty'}</div>`;
     };
     const go = (dir) => {
       if (dir === curDir) return;
@@ -274,7 +280,7 @@
       sel.innerHTML = `<optgroup label="${d.branchesCut ? 'Branches (first 100 only)' : 'Branches'}">${d.branches.map(opt).join('')}</optgroup>` + (d.tags.length ? `<optgroup label="${d.tagsCut ? 'Tags (first 100 only)' : 'Tags'}">${d.tags.map(opt).join('')}</optgroup>` : '') + (REFS.includes(curRef) ? '' : opt(curRef));
       sel.value = curRef; $('cutnote').hidden = !treeCut;
     };
-    const setRef = async (ref) => {
+    const setRef = async (ref, moving) => {
       const my = ++refSeq;
       let t = null;
       if (ref === d.defaultBranch) t = { tree: d.tree, treeCut: d.treeCut };
@@ -283,10 +289,14 @@
         try { const r = await fetch(`/api/repo-tree?name=${encodeURIComponent(full)}&ref=${encodeURIComponent(ref)}`); if (r.ok) t = await r.json(); } catch {}
       }
       if (my !== refSeq) return false;
-      curRef = ref; tree = t ? t.tree : []; treeCut = !!(t && t.treeCut); build(); curDir = null; syncRef();
-      refBad = !t;
-      if (refBad) $('files').innerHTML = '<div class="src-empty">Branch or tag not found</div>';
-      return true;
+      const draw = () => {
+        curRef = ref; tree = t ? t.tree : []; treeCut = !!(t && t.treeCut); build(); curDir = null; syncRef();
+        refBad = !t;
+        if (refBad) $('files').innerHTML = '<div class="src-empty">Branch or tag not found</div>';
+      };
+      if (!moving || !window.swapView) { draw(); return true; }
+      // old list leaves before new one is built; choice made meanwhile drops this one
+      return new Promise((done) => swapView($('refSel'), [$('crumb'), $('files')], () => { if (my !== refSeq) return done(false); draw(); done(true); }));
     };
     // ---- sub pages: one element per URL, so a late response only ever fills its own view ----
     const blk = $('subBlk');
@@ -344,7 +354,7 @@
     const diffs = (files, cut, url) => {
       const tot = files.reduce((s, f) => [s[0] + f.add, s[1] + f.del], [0, 0]);
       const rows = files.map((f) => `<details class="df"${files.length <= 12 ? ' open' : ''}><summary><span class="df-n">${esc(f.prev ? f.prev + ' → ' : '')}${esc(f.name)}</span><span class="df-s"><b class="pa">+${f.add}</b> <b class="pd">−${f.del}</b></span></summary>${f.patch ? `<div class="dp">${f.patch.split('\n').map(dline).join('')}</div>` : `<div class="src-empty">${f.status === 'renamed' ? 'Renamed without changes' : 'No text diff (binary or too large)'} · <a href="${esc(f.blob)}" target="_blank" rel="noopener">View on GitHub ↗</a></div>`}</details>`).join('');
-      return `<div class="df-sum"><b>${files.length}${cut ? '+' : ''}</b> files changed · <b class="pa">+${tot[0]}</b> <b class="pd">−${tot[1]}</b></div>${rows}${cut ? `<p class="th-note">Showing the first ${files.length} files. <a href="${esc(url)}" target="_blank" rel="noopener">See the rest on GitHub ↗</a></p>` : ''}`;
+      return `<div class="df-sum"><b>${files.length}${cut ? '+' : ''}</b> ${files.length === 1 && !cut ? 'file' : 'files'} changed · <b class="pa">+${tot[0]}</b> <b class="pd">−${tot[1]}</b></div>${rows}${cut ? `<p class="th-note">Showing the first ${files.length} files. <a href="${esc(url)}" target="_blank" rel="noopener">See the rest on GitHub ↗</a></p>` : ''}`;
     };
     const stateOf = (t) => (t.merged ? ['merged', 'Merged'] : t.draft ? ['draft', 'Draft'] : t.state === 'open' ? ['open', 'Open'] : [t.kind === 'pull' ? 'closed' : (t.reason === 'not_planned' ? 'closed' : 'done'), t.kind === 'issue' && t.reason !== 'not_planned' ? 'Closed' : 'Closed']);
     const card = (u, at, body, extra) => `<div class="th-card">${A(u)}<div class="th-box"><div class="th-hd"><a href="${esc(u.url)}" target="_blank" rel="noopener"><b>${esc(u.login)}</b></a>${extra || ''}<span class="th-at">${ago(at)}</span></div><div class="md th-body">${body || '<p class="th-none">No description provided.</p>'}</div></div></div>`;
@@ -390,7 +400,10 @@
           a.classList.toggle('on', on);
           if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
         });
-        v.el.querySelector('.th-part').replaceChildren(partOf(k));
+        const box = v.el.querySelector('.th-part'), draw = () => box.replaceChildren(partOf(k));
+        // the first part is drawn at once; later tabs leave and arrive
+        if (box.firstChild && box.firstChild !== parts.get(k) && window.swapView) swapView(box, [box], draw);
+        else if (box._out) swapView(box, [box], draw); else draw();
         title(pg.key, `${t.title} (#${t.n})`);
       };
       const run = async () => {
@@ -437,13 +450,38 @@
         }
         box.replaceChildren(el);
       };
-      v.el.querySelector('.seg').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; keepScroll(v.el); v.el.querySelectorAll('.seg button').forEach((x) => x.setAttribute('aria-pressed', x === b)); pick(b.dataset.s); };
+      v.el.querySelector('.seg').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; keepScroll(v.el); v.el.querySelectorAll('.seg button').forEach((x) => x.setAttribute('aria-pressed', x === b)); swapView(v.el.querySelector('.seg'), [box], () => pick(b.dataset.s)); };
       pick('open');
     };
     const openPeople = (v, kind) => {
       v.el.innerHTML = head(`${kind === 'stars' ? 'Stargazers' : 'Forks'} <span class="pill">${n(kind === 'stars' ? d.stars : d.forks)}</span>`) + '<div></div>';
       if (kind === 'stars') list(v.el.lastChild, v, 'stars', '', (u) => `<a class="sg" href="${esc(u.url)}" target="_blank" rel="noopener"><img src="${esc(u.avatar)}&s=72" alt="" loading="lazy"><span class="sgt"><b>${esc(u.login)}</b><span>starred ${ago(u.at)}</span></span></a>`, 'No stars yet', 'grid');
       else list(v.el.lastChild, v, 'forks', '', (f) => `<a class="ir" ${f.owner === 'Lapius7' ? repoAttr(f.url) : `href="${esc(f.url)}" target="_blank" rel="noopener"`}><img class="fa" src="${esc(f.avatar)}&s=72" alt="" loading="lazy"><div class="ib"><div class="it">${esc(f.full)}</div><div class="is">${esc(f.description) || 'No description'}</div></div><span class="ic">★ ${n(f.stars)} · ${ago(f.at)}</span></a>`, 'No forks yet', 'rows');
+    };
+    // The user's own commits here. The count that opens this list is the length of the same list on the server.
+    const openMine = (v) => {
+      const el = v.el, who = esc(d.involve.user);
+      const at = (iso) => new Date(iso).toLocaleString('en-US', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+      const row = (c) => {
+        const sha = esc(c.sha), short = esc(c.sha.slice(0, 7));
+        return `<div class="ir myc"><div class="ib"><a class="it myc-go" href="${base}/commit/${sha}">${esc(c.title)}</a><div class="is myc-meta"><time datetime="${esc(c.at)}">${at(c.at)}</time><span>${c.co ? 'Co-author' : 'Author'}</span>${c.pr ? `<a href="${base}/pull/${+c.pr}">PR #${+c.pr}</a>` : ''}<a class="myc-gh" href="https://github.com/${esc(full)}/commit/${sha}" target="_blank" rel="noopener" aria-label="Commit ${short} on GitHub"><code>${short}</code> ↗</a></div></div></div>`;
+      };
+      const run = async () => {
+        el.innerHTML = head(`Commits by ${who}`) + loading;
+        try {
+          const { items } = await get(`/api/repo-commits?name=${encodeURIComponent(full)}`);
+          const count = $('why').querySelector('[data-mine]');
+          if (count && items.length) count.textContent = `${n_(items.length)} by ${d.involve.user}`;
+          el.innerHTML = head(`Commits by ${who}<span class="pill">${n_(items.length)}</span>`) + (items.length
+            ? `<div class="sb-list rows">${items.map(row).join('')}</div>`
+            : `<div class="src"><div class="src-empty">No commits by ${who} in this repository</div></div>`);
+        } catch (e) {
+          v.bad = true;
+          fail(el, e === 503 ? 'Still collecting commits, try again in a moment' : why(e), run);
+          el.insertAdjacentHTML('afterbegin', head(`Commits by ${who}`));
+        }
+      };
+      run();
     };
     const openLicense = (v) => {
       const el = v.el;
@@ -470,12 +508,13 @@
         views.set(pg.key, v);
         if (pg.sub === 'thread') openThread(v, pg);
         else if (pg.sub === 'commit') openCommit(v, pg);
+        else if (pg.sub === 'mine') openMine(v);
         else if (pg.sub === 'issues') openIssues(v);
         else if (pg.sub === 'license') openLicense(v);
         else openPeople(v, pg.sub);
       }
       // (on page load the server's title is already right, so it is left alone until the data is in)
-      const name = { issues: 'Issues', stars: 'Stargazers', forks: 'Forks', license: 'License' }[pg.sub] || v.title;
+      const name = { mine: d.involve && `Commits by ${d.involve.user}`, issues: 'Issues', stars: 'Stargazers', forks: 'Forks', license: 'License' }[pg.sub] || v.title;
       if (name) title(pg.key, name); else if (!first) title(pg.key, pg.n ? '#' + pg.n : pg.sha.slice(0, 7));
       blk.replaceChildren(v.el);
       if (v.show) v.show(pg.part);
@@ -503,11 +542,13 @@
         // opening a detail from far down a list: bring the tab row back into view
         const top = $('rtabs').getBoundingClientRect().top;
         if (mode === 'nav' && was !== pg.key && (pg.sub === 'thread' || pg.sub === 'commit') && top < 0) scrollTo(0, scrollY + top - 16);
+        // the commit count sits well above its list, so bring the list up
+        if (mode === 'nav' && pg.sub === 'mine') scrollTo({ top: scrollY + top - 16, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
         return;
       }
       const { ref, p, a, b } = parseLoc();
       title('', p);
-      if (ref !== curRef) { hideViewer(); if (!(await setRef(ref)) || refBad || cur !== '') return; }
+      if (ref !== curRef) { hideViewer(); if (!(await setRef(ref, mode !== 'first')) || refBad || cur !== '') return; }
       else refSeq++;
       if (!p || dirs.has(p)) { go(p); hideViewer(); return; }
       if (!tree.some((t) => t.p === p)) { history.replaceState(null, '', href('')); go(''); hideViewer(); return; }
@@ -515,14 +556,21 @@
       open(p, a, b, mode === 'first', mode === 'pop');
     };
     $('refSel').onchange = (e) => nav(href(openPath || curDir || '', e.target.value));
-    const nav = (u) => { history.pushState(null, '', u); route('nav'); };
+    const after = (bar) => [...bar.parentElement.children].slice([...bar.parentElement.children].indexOf(bar) + 1);
+    const move = (mode) => {
+      const pg = pageOf(location.pathname), bar = $('rtabs');
+      if (!window.swapView || (pg.key === cur && !bar._out)) return route(mode);
+      setTab(pg.tab);
+      swapView(bar, () => after(bar), () => route(mode));
+    };
+    const nav = (u) => { history.pushState(null, '', u); move('nav'); };
     const onLink = (e) => {
       const a = e.target.closest('a[href]');
       if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target) return;
       e.preventDefault(); nav(a.getAttribute('href'));
     };
     $('files').addEventListener('click', onLink); $('crumb').addEventListener('click', onLink);
-    addEventListener('popstate', () => route('pop'));
+    addEventListener('popstate', () => move('pop'));
     window.SPA_PAGE = { owns: (path) => !!restOf(path), nav };
     addEventListener('keydown', (e) => { if (e.key === 'Escape' && openPath && !document.querySelector('#cmdk.open') && !['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) { history.pushState(null, '', href(curDir)); hideViewer(); } });
     $('app').hidden = false;
@@ -535,8 +583,8 @@
   document.body.classList.remove('loading');
 })();
 </script>
-<script src="/router.js?v=20261223r"></script>
-<script src="/fx.js?v=20261223r"></script>
+<script src="/router.js?v=20261224ui1"></script>
+<script src="/fx.js?v=20261224ui1"></script>
 <script src="/fx2.js?v=20261223h"></script>
 </body>
 </html>

@@ -19,6 +19,11 @@ const { cached } = require('./cache');
 const PUBLIC = path.join(__dirname, 'public');
 const TTL = 5 * 60 * 1000;
 
+// Fork / archived / template marks shown beside repository names. A private fork source is never named.
+const ROUTES = require('./public/routes');
+const KIND = 'isFork isArchived isTemplate parent { nameWithOwner isPrivate }';
+const mark = (n) => ({ ...n, parent: n.parent && !n.parent.isPrivate ? n.parent.nameWithOwner : null });
+
 const QUERY = `
 query($login:String!, $cf:DateTime!, $ct:DateTime!, $pf:DateTime!, $pt:DateTime!, $yf:DateTime!, $yt:DateTime!,
       $mCur:String!, $mPrev:String!, $qOpenPr:String!, $qReview:String!, $qIssue:String!) {
@@ -52,7 +57,7 @@ query($login:String!, $cf:DateTime!, $ct:DateTime!, $pf:DateTime!, $pt:DateTime!
   reviewReq: search(query:$qReview, type:ISSUE, first:100) { issueCount nodes { ... on PullRequest { title url createdAt repository { nameWithOwner } } ... on Issue { title url createdAt repository { nameWithOwner } } } }
   openIssues: search(query:$qIssue, type:ISSUE, first:100) { issueCount nodes { ... on PullRequest { title url createdAt repository { nameWithOwner } } ... on Issue { title url createdAt repository { nameWithOwner } } } }
 }
-fragment R on Repository { name description url stargazerCount forkCount primaryLanguage { name color } }
+fragment R on Repository { name description url stargazerCount forkCount primaryLanguage { name color } ${KIND} }
 fragment C on ContributionsCollection {
   contributionCalendar { totalContributions }
   totalPullRequestContributions totalPullRequestReviewContributions
@@ -106,7 +111,9 @@ function streaks(days, today) {
 // GitHub's failures keep their status so the reader can be told why; a rate limit always reads as 429.
 function ghError(r, what) {
   const limited = r.status === 429 || (r.status === 403 && (r.headers.get('x-ratelimit-remaining') === '0' || r.headers.has('retry-after')));
-  return Object.assign(new Error(what), { status: limited ? 429 : r.status });
+  const after = +r.headers.get('retry-after'), reset = +r.headers.get('x-ratelimit-reset');
+  const retryAt = !limited ? undefined : after ? Date.now() + after * 1000 : reset ? reset * 1000 : undefined;
+  return Object.assign(new Error(what), { status: limited ? 429 : r.status, retryAt });
 }
 function apiFail(res, e) {
   const status = e.status === 429 || e.status === 404 ? e.status : 502;
@@ -115,19 +122,27 @@ function apiFail(res, e) {
   res.end(JSON.stringify({ error: { 429: 'rate_limited', 404: 'not_found', 502: 'upstream_error' }[status] }));
 }
 
-async function gql(query, variables, tries = 3) {
-  try { return await gql1(query, variables); }
-  catch (e) { if (tries <= 1) throw e; await new Promise((r) => setTimeout(r, 600)); return gql(query, variables, tries - 1); }
+// partial: ids that are gone or out of reach come back as null instead of failing the whole query.
+// A secondary rate limit is a 403 that only its message tells apart; GitHub asks to wait minutes.
+function secondary(e, r, message) {
+  if (r.status === 403 && /secondary rate limit/i.test(message)) Object.assign(e, { status: 429, retryAt: Date.now() + (+r.headers.get('retry-after') || 180) * 1000 });
+  return e;
 }
-async function gql1(query, variables) {
+
+async function gql(query, variables, opt = {}, tries = 3) {
+  try { return await gql1(query, variables, opt); }
+  catch (e) { if (tries <= 1 || e.status === 429) throw e; await new Promise((r) => setTimeout(r, 600)); return gql(query, variables, opt, tries - 1); }
+}
+async function gql1(query, variables, { partial } = {}) {
   const r = await fetch('https://api.github.com/graphql', {
     method: 'POST',
     headers: { Authorization: `bearer ${GH_TOKEN}`, 'Content-Type': 'application/json', 'User-Agent': 'gh.lapius7.com' },
     body: JSON.stringify({ query, variables }),
   });
   const j = await r.json();
+  if (partial && r.ok && j.data && (j.errors || []).every((x) => x.type === 'NOT_FOUND' || x.type === 'FORBIDDEN')) return j.data;
   if (!r.ok || j.errors) {
-    const e = ghError(r, JSON.stringify(j.errors || j).slice(0, 300));
+    const e = secondary(ghError(r, JSON.stringify(j.errors || j).slice(0, 300)), r, j.message || '');
     if ((j.errors || []).some((x) => x.type === 'RATE_LIMITED')) e.status = 429;
     throw e;
   }
@@ -138,7 +153,7 @@ const rest = async (p, accept = 'application/vnd.github+json') => {
   const r = await fetch('https://api.github.com' + p, {
     headers: { Authorization: `bearer ${GH_TOKEN}`, Accept: accept, 'User-Agent': 'gh.lapius7.com' },
   });
-  if (!r.ok) throw ghError(r, `${r.status} ${p}`);
+  if (!r.ok) throw secondary(ghError(r, `${r.status} ${p}`), r, await r.text().catch(() => ''));
   return r.json();
 };
 
@@ -254,12 +269,12 @@ async function buildStats(period) {
     byWeekday, byMonth,
     bestDay: best, avgPerActiveDay: active ? +(days.reduce((s, d) => s + d.count, 0) / active).toFixed(1) : 0,
     languages: top,
-    pinned: u.pinnedItems.nodes,
+    pinned: u.pinnedItems.nodes.map(mark),
     gists: u.gl.nodes.map((g) => ({
       id: g.name, url: g.url, description: g.description, pushedAt: g.pushedAt, stars: g.stargazerCount,
       files: g.files.map((f) => ({ name: f.name, lang: f.language && f.language.name, color: f.language && f.language.color })),
     })),
-    repos: u.allRepos.nodes,
+    repos: u.allRepos.nodes.map(mark),
     open: { prs: { total: data.openPrs.issueCount, items: list(data.openPrs) }, reviews: { total: data.reviewReq.issueCount, items: list(data.reviewReq) }, issues: { total: data.openIssues.issueCount, items: list(data.openIssues) } },
     events: feed, runs,
     generatedAt: now.toISOString(),
@@ -280,7 +295,7 @@ async function buildYear(y) {
   return v;
 }
 
-const getStats = (period) => cached('stats:' + period, TTL, () => buildStats(period));
+const getStats = (period) => cached('stats2:' + period, TTL, () => buildStats(period));
 
 // ---- SourceBin (bin.lapius7.com): owner's public bins only. Token stays server-side. ----
 const BIN_API = 'https://bin.lapius7.com/api';
@@ -314,12 +329,33 @@ async function buildBins() {
 }
 const getBins = () => cached('bins', TTL, buildBins);
 
+// One gist, only when it is public and the user's own; for any other one just the fact that it is not shown is kept.
+const getGist = (id) => cached('gist:' + id, TTL, async () => {
+  const g = await rest('/gists/' + id);
+  if (!g.public || (g.owner?.login || '').toLowerCase() !== GH_USER.toLowerCase()) return { missing: true };
+  const files = Object.values(g.files).slice(0, 20).map((f) => ({ name: f.filename, content: (f.content || '').slice(0, 200000), truncated: !!f.truncated || (f.content || '').length > 200000 }));
+  return { id, description: g.description || '', url: g.html_url, updated: g.updated_at, files };
+});
 
-// ---- /contribution: public repositories by others with the user's commits ----
-const buildContrib = require('./contrib')({ gql, rest, login: GH_USER });
-const getContrib = () => cached('contrib', 6 * TTL, buildContrib);
+
+// ---- /contributions: public repositories by others with the user's commits ----
+const buildContrib = require('./contrib')({ gql, rest, login: GH_USER, cached });
+// A list cached before this rule may still hold repositories without commits, so it is applied on the way out too.
+const getContrib = () => cached('contrib4', 6 * TTL, buildContrib).then((v) => ({
+  ...v, items: v.items.filter((r) => r.commits).sort((a, b) => b.lastCommitAt.localeCompare(a.lastCommitAt) || b.commits - a.commits),
+}));
+// The user's commits in one outside repository (empty when there are none).
+const getMine = (owner, name) => getContrib().then((v) => {
+  const full = `${owner}/${name}`.toLowerCase();
+  return (v.items.find((r) => r.repo.toLowerCase() === full) || {}).list || [];
+});
 const buildInvolved = require('./involve')({ gql, login: GH_USER, getContrib });
-const getInvolved = () => cached('involve', 6 * TTL, buildInvolved);
+const getInvolved = () => cached('involve3', 6 * TTL, buildInvolved);
+
+// ---- /pulls, /issues: the user's own pull requests and issues ----
+const OWN_OWNERS = [GH_USER, 'ohatwikeeper']; // "own repositories" on those lists
+const buildAuthored = require('./authored')({ gql, login: GH_USER, own: OWN_OWNERS });
+const getAuthored = (kind) => cached('authored:' + kind, 2 * TTL, () => buildAuthored(kind));
 
 // ---- organizations ----
 let orgList = { v: [], me: null };
@@ -340,12 +376,12 @@ async function buildOrg(login) {
       teams{ totalCount }
       pinnedItems(first:6, types:REPOSITORY){ nodes{ ... on Repository { ...R } } }
       repositories(first:50, privacy:PUBLIC, orderBy:{field:PUSHED_AT, direction:DESC}){ totalCount
-        nodes{ ...R pushedAt isArchived isFork languages(first:6, orderBy:{field:SIZE, direction:DESC}){ edges{ size node{ name color } } } } }
+        nodes{ ...R pushedAt languages(first:6, orderBy:{field:SIZE, direction:DESC}){ edges{ size node{ name color } } } } }
     }
     openPrs: search(query:$pr, type:ISSUE, first:100){ issueCount nodes { ... on PullRequest { title url createdAt repository { nameWithOwner } } ... on Issue { title url createdAt repository { nameWithOwner } } } }
     openIssues: search(query:$is, type:ISSUE, first:100){ issueCount nodes { ... on PullRequest { title url createdAt repository { nameWithOwner } } ... on Issue { title url createdAt repository { nameWithOwner } } } }
   }
-  fragment R on Repository { name description url stargazerCount forkCount primaryLanguage { name color } }`,
+  fragment R on Repository { name description url stargazerCount forkCount primaryLanguage { name color } ${KIND} }`,
     { o: login, pr: `org:${login} is:pr is:open is:public`, is: `org:${login} is:issue is:open is:public` });
   const o = d.organization;
   const repos = o.repositories.nodes;
@@ -376,7 +412,7 @@ async function buildOrg(login) {
     org: { login: o.login, name: o.name, description: o.description, avatar: o.avatarUrl, url: o.url, website: o.websiteUrl, location: o.location, createdAt: o.createdAt, members: o.membersWithRole.totalCount, teams: o.teams.totalCount },
     totals: { repos: o.repositories.totalCount, stars, forks, openPrs: d.openPrs.issueCount, openIssues: d.openIssues.issueCount },
     open: { prs: { total: d.openPrs.issueCount, items: openList(d.openPrs) }, issues: { total: d.openIssues.issueCount, items: openList(d.openIssues) } },
-    languages: top, pinned: o.pinnedItems.nodes, repos: repos.filter((r) => !r.isArchived).slice(0, 30),
+    languages: top, pinned: o.pinnedItems.nodes.map(mark), repos: repos.filter((r) => !r.isArchived).slice(0, 30).map(mark),
     events, runs, generatedAt: new Date().toISOString(),
   };
 }
@@ -512,7 +548,7 @@ const getCommit = (owner, name, sha) => cached(`commit:${owner}/${name}@${sha}`.
 });
 
 const LANG_COLORS = { JavaScript: '#f1e05a', TypeScript: '#3178c6', Python: '#3572A5', HTML: '#e34c26', CSS: '#563d7c', Shell: '#89e051', Go: '#00ADD8', Rust: '#dea584', Java: '#b07219', Vue: '#41b883', SCSS: '#c6538c', Dockerfile: '#384d54', 'C#': '#178600', C: '#555555', 'C++': '#f34b7d', Kotlin: '#A97BFF', Swift: '#F05138', PHP: '#4F5D95', Lua: '#000080', PowerShell: '#012456' };
-const getRepoPage = (owner, name) => cached(`repopage3:${owner}/${name}`.toLowerCase(), 10 * 60 * 1000, async () => {
+const getRepoPage = (owner, name) => cached(`repopage4:${owner}/${name}`.toLowerCase(), 10 * 60 * 1000, async () => {
   const base = `/repos/${owner}/${name}`;
   const r = await rest(base);
   if (r.private) throw Object.assign(new Error('private'), { status: 404 });
@@ -525,7 +561,8 @@ const getRepoPage = (owner, name) => cached(`repopage3:${owner}/${name}`.toLower
   ]);
   return {
     owner: r.owner.login, name: r.name, description: r.description, url: r.html_url, homepage: r.homepage || '', language: r.language, langColor: LANG_COLORS[r.language] || '#888',
-    stars: r.stargazers_count, forks: r.forks_count, issues: r.open_issues_count, license: r.license?.spdx_id && r.license.spdx_id !== 'NOASSERTION' ? r.license.spdx_id : '', archived: r.archived,
+    stars: r.stargazers_count, forks: r.forks_count, issues: r.open_issues_count, license: r.license?.spdx_id && r.license.spdx_id !== 'NOASSERTION' ? r.license.spdx_id : '', archived: r.archived, isFork: r.fork, isTemplate: !!r.is_template,
+    parent: r.parent && !r.parent.private ? r.parent.full_name : null,
     topics: r.topics || [], pushedAt: r.pushed_at, createdAt: r.created_at, defaultBranch: r.default_branch,
     languages: Object.entries(langs).map(([k, v]) => ({ name: k, bytes: v, color: LANG_COLORS[k] || '#888' })),
     commits: commits.map((c) => ({ message: c.commit.message.split('\n')[0], author: c.author?.login || c.commit.author.name, date: c.commit.author.date, url: c.html_url })),
@@ -539,7 +576,7 @@ const getRepoPage = (owner, name) => cached(`repopage3:${owner}/${name}`.toLower
     readme: readme ? fixReadme(readme, owner, name, r.default_branch) : '',
   };
 });
-const getOrg = (login) => cached('org:' + login, ORG_TTL, () => buildOrg(login));
+const getOrg = (login) => cached('org2:' + login, ORG_TTL, () => buildOrg(login));
 
 const findOrg = async (owner) => (await getOrgNames()).find((n) => n.login.toLowerCase() === owner.toLowerCase())?.login || null;
 // The server token only ever reads repositories of the user, the user's orgs, and ones the user is involved with.
@@ -551,7 +588,8 @@ async function okRepo(owner, name) {
 async function involvement(owner, name) {
   if (isOwn(owner)) return null;
   const hit = (await getInvolved().catch(() => ({})))[`${owner}/${name}`.toLowerCase()];
-  return { ...hit, user: GH_USER, member: await findOrg(owner) };
+  const mine = await getMine(owner, name).catch(() => null);
+  return { ...hit, ...(mine && { commits: mine.length || undefined }), user: GH_USER, member: await findOrg(owner) };
 }
 // Resolve "<name>[/<ref>/<path…>|/<sub>]" (/repos/) or "<owner>/<name>[…]" (/org/<owner>/repos/, /other-repos/) into the repo page
 // data and what part of it is shown. wantTitle fetches the issue/PR/commit title.
@@ -573,6 +611,7 @@ async function resolveRepo(pathStr, wantTitle, prefix) {
     sub = 'commit';
     if (wantTitle) try { commit = await getCommit(d0.owner, d0.name, rest[1]); ttl = `${commit.msg.split('\n')[0]} (${commit.sha.slice(0, 7)})`; } catch { ttl = rest[1].slice(0, 7); }
   } else if (rest.length === 1 && REPO_SUBS[rest[0].toLowerCase()] && !refs.length) sub = REPO_SUBS[rest[0].toLowerCase()];
+  else if (rest.length === 1 && w0 === 'commits' && !refs.length && !isOwn(d0.owner)) sub = 'commits';
   else { ref = refs.length ? refs[0] : rest[0] || ''; fpath = refs.length ? joined.slice(refs[0].length + 1) : rest.slice(1).join('/'); }
   const base = repoBase(d0.owner, d0.name);
   return { d0, owner, rest, sub, fpath, ttl, ref, thread, commit, base, prefix: base.split('/')[1] };
@@ -587,7 +626,13 @@ const sizeStat = (b) => (b < 1000 ? [String(b), 'SIZE', 'B'] : b < 1048576 ? [(b
 const ago = (iso) => { const d = (Date.now() - new Date(iso)) / 86400000; return d < 1 ? 'today' : d < 30 ? `${Math.floor(d)}d ago` : d < 365 ? `${Math.floor(d / 30)}mo ago` : `${(d / 365).toFixed(1)}y ago`; };
 const fmtSize = (b) => (b < 1024 ? `${b} B` : b < 1048576 ? `${(b / 1024).toFixed(1)} KB` : `${(b / 1048576).toFixed(1)} MB`);
 async function cardFor(p) {
-  if (p === '/contribution') {
+  const view = ROUTES.viewOf(p);
+  if (view && view !== 'contribution') {
+    const { items } = await getAuthored(view), count = (s) => fmtC(items.filter((i) => i.state === s).length);
+    const stats = view === 'pr' ? [[fmtC(items.length), 'OPENED'], [count('merged'), 'MERGED'], [count('open'), 'OPEN']] : [[fmtC(items.length), 'OPENED'], [count('open'), 'OPEN'], [count('closed'), 'CLOSED']];
+    return { top: GH_USER, title: ROUTES.views[view].name, desc: ROUTES.views[view].desc, stats, meta: [] };
+  }
+  if (view) {
     const { items } = await getContrib();
     return { top: GH_USER, title: 'Contributions', desc: items.slice(0, 3).map((r) => r.repo).join(', '), stats: [[fmtC(items.length), 'REPOS'], [fmtC(items.reduce((s, r) => s + r.commits, 0)), 'COMMITS']], meta: [] };
   }
@@ -657,18 +702,18 @@ async function cardFor(p) {
 // ---- profile lists: /followers /following /stars /gists ----
 const LIST_KINDS = { followers: 'Followers', following: 'Following', stars: 'Stars', gists: 'Gists' };
 const LIST_PER = 30;
-const getList = (kind, after) => cached(`list2:${kind}:${after || ''}`, TTL, async () => {
+const getList = (kind, after) => cached(`list3:${kind}:${after || ''}`, TTL, async () => {
   const U = 'login name avatarUrl bio url';
   const q = {
     followers: `followers(first:${LIST_PER}, after:$a){ totalCount pageInfo{ hasNextPage endCursor } nodes{ ${U} } }`,
     following: `following(first:${LIST_PER}, after:$a){ totalCount pageInfo{ hasNextPage endCursor } nodes{ ${U} } }`,
-    stars: `repositories(first:${LIST_PER}, after:$a, ownerAffiliations:OWNER, privacy:PUBLIC, isFork:false, orderBy:{field:STARGAZERS, direction:DESC}){ totalCount pageInfo{ hasNextPage endCursor } nodes{ name description stargazerCount forkCount pushedAt primaryLanguage{ name color } } }`,
+    stars: `repositories(first:${LIST_PER}, after:$a, ownerAffiliations:OWNER, privacy:PUBLIC, isFork:false, orderBy:{field:STARGAZERS, direction:DESC}){ totalCount pageInfo{ hasNextPage endCursor } nodes{ name description stargazerCount forkCount pushedAt primaryLanguage{ name color } isArchived isTemplate } }`,
     gists: `gists(first:${LIST_PER}, after:$a, privacy:PUBLIC, orderBy:{field:PUSHED_AT, direction:DESC}){ totalCount pageInfo{ hasNextPage endCursor } nodes{ name description url pushedAt stargazerCount files(limit:3){ name } } }`,
   }[kind];
   const d = await gql(`query($l:String!,$a:String){ user(login:$l){ ${q} } }`, { l: GH_USER, a: after || null });
   const c = d.user[kind === 'stars' ? 'repositories' : kind];
   const items = c.nodes.map((n) => kind === 'stars'
-    ? { name: n.name, description: n.description || '', stars: n.stargazerCount, forks: n.forkCount, at: n.pushedAt, lang: n.primaryLanguage }
+    ? { name: n.name, description: n.description || '', stars: n.stargazerCount, forks: n.forkCount, at: n.pushedAt, lang: n.primaryLanguage, isArchived: n.isArchived, isTemplate: n.isTemplate }
     : kind === 'gists'
       ? { id: n.name, description: n.description || '', url: n.url, stars: n.stargazerCount, at: n.pushedAt, files: n.files.map((f) => f.name) }
       : { login: n.login, name: n.name || '', bio: n.bio || '', avatar: n.avatarUrl, url: n.url });
@@ -722,20 +767,64 @@ http.createServer(async (req, res) => {
   }
   if (url.pathname === '/api/contribution') {
     try {
-      const [v, orgs] = await Promise.all([getContrib(), getOrgNames().catch(() => [])]);
+      // A first build takes longer than a request may: answer "preparing" and let the page ask again.
+      const [v, orgs] = await Promise.all([Promise.race([getContrib(), sleep(20000).then(() => null)]), getOrgNames().catch(() => [])]);
+      if (!v) throw Object.assign(new Error('contribution list is still being built'), { status: 429 });
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=60, stale-while-revalidate=600' });
+      res.end(JSON.stringify({ ...v, items: v.items.map(({ list, ...r }) => r), orgs }));
+    } catch (e) {
+      console.error(e.message);
+      const wait = e.status === 429;
+      res.writeHead(wait ? 503 : 502, { 'Content-Type': 'application/json', ...(wait && { 'Retry-After': '30' }) });
+      res.end(JSON.stringify({ error: wait ? 'preparing' : 'upstream_error' }));
+    }
+    return;
+  }
+  if (url.pathname === '/api/repo-commits') {
+    try {
+      const [owner, name] = (url.searchParams.get('name') || '').split('/');
+      if (!(await okRepo(owner, name)) || isOwn(owner)) { res.writeHead(400); return res.end(); }
+      await getRepoPage(owner, name); // a repository that is gone or private answers 404
+      const items = await Promise.race([getMine(owner, name), sleep(20000).then(() => null)]);
+      if (!items) { res.writeHead(503, { 'Content-Type': 'application/json', 'Retry-After': '30' }); return res.end('{"error":"preparing"}'); }
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=60' });
+      return res.end(JSON.stringify({ items }));
+    } catch (e) { return apiFail(res, e); }
+  }
+  if (url.pathname === '/api/authored') {
+    const kind = url.searchParams.get('kind');
+    if (kind !== 'pr' && kind !== 'issue') { res.writeHead(400); return res.end(); }
+    try {
+      const [v, orgs] = await Promise.all([Promise.race([getAuthored(kind), sleep(20000).then(() => null)]), getOrgNames().catch(() => [])]);
+      if (!v) throw Object.assign(new Error(`${kind} list is still being built`), { status: 429 });
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=60, stale-while-revalidate=600' });
       res.end(JSON.stringify({ ...v, orgs }));
     } catch (e) {
       console.error(e.message);
-      res.writeHead(502, { 'Content-Type': 'application/json' });
-      res.end('{"error":"upstream_error"}');
+      const wait = e.status === 429;
+      res.writeHead(wait ? 503 : 502, { 'Content-Type': 'application/json', ...(wait && { 'Retry-After': '30' }) });
+      res.end(JSON.stringify({ error: wait ? 'preparing' : 'upstream_error' }));
     }
     return;
   }
-  if (/^\/contribution\/?$/.test(url.pathname)) {
+  const oldView = ROUTES.old[url.pathname.replace(/(.)\/+$/, '$1')];
+  if (oldView) {
+    res.writeHead(301, { Location: ROUTES.views[oldView].path + url.search });
+    return res.end();
+  }
+  if (url.pathname === ROUTES.push || url.pathname === ROUTES.push + '/') {
+    res.writeHead(302, { Location: ROUTES.views.pr.path + url.search, 'Cache-Control': 'no-cache' });
+    return res.end();
+  }
+  const viewKey = ROUTES.viewOf(url.pathname);
+  if (viewKey) {
+    const view = ROUTES.views[viewKey];
     return fs.readFile(path.join(PUBLIC, 'contribution.html'), (err, buf) => {
       res.writeHead(err ? 500 : 200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
-      res.end(err ? undefined : buf.toString().replace(/__OGIMG__/g, escHtml(`https://gh.lapius7.com/og/contribution.png?v=${OG_V}`)));
+      res.end(err ? undefined : withTitle(buf.toString(), view.name)
+        .replace(/__PATH_(\w+)__/g, (_, k) => escHtml(ROUTES.views[k].path))
+        .replace(/__DESC__/g, escHtml(view.desc))
+        .replace(/__OGIMG__/g, escHtml(`https://gh.lapius7.com/og${view.path}.png?v=${OG_V}`)));
     });
   }
   if (url.pathname === '/api/stats') {
@@ -867,7 +956,7 @@ http.createServer(async (req, res) => {
       const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
       const pagePath = `${base}${sub && !ttl ? '/' + sub : rest.length ? '/' + rest.map(encodeURIComponent).join('/') : ''}`;
       const html = fs.readFileSync(path.join(PUBLIC, 'repo.html'), 'utf8')
-        .replace(/__TITLE__/g, esc(`${d.owner}/${d.name}${ttl ? ' · ' + ttl : sub ? ' · ' + ({ issues: 'Issues', stars: 'Stargazers', forks: 'Forks', license: 'License' })[sub] : fpath ? ' · ' + fpath : ''}`)).replace(/__SUB__/g, sub).replace(/__DESC__/g, esc(d.description || `${d.owner}/${d.name} on GitHub`))
+        .replace(/__TITLE__/g, esc(`${d.owner}/${d.name}${ttl ? ' · ' + ttl : sub ? ' · ' + ({ issues: 'Issues', stars: 'Stargazers', forks: 'Forks', license: 'License', commits: `Commits by ${GH_USER}` })[sub] : fpath ? ' · ' + fpath : ''}`)).replace(/__SUB__/g, sub).replace(/__DESC__/g, esc(d.description || `${d.owner}/${d.name} on GitHub`))
         .replace(/__URL__/g, esc(`https://gh.lapius7.com${pagePath}`)).replace(/__IMG__/g, esc(`https://gh.lapius7.com/og${pagePath}.png?v=${OG_V}`));
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
       return res.end(html);
@@ -889,15 +978,14 @@ http.createServer(async (req, res) => {
     } catch (e) { console.error(e.message); res.writeHead(502, { 'Content-Type': 'application/json' }); return res.end('{"error":"upstream_error"}'); }
   }
   if (url.pathname === '/api/gist') {
-    const id = url.searchParams.get('id') || '';
-    if (!/^[0-9a-f]{20,40}$/i.test(id)) { res.writeHead(400); return res.end(); }
+    const id = (url.searchParams.get('id') || '').toLowerCase();
+    if (!/^[0-9a-f]{20,40}$/.test(id)) { res.writeHead(400); return res.end(); }
     try {
-      const g = await rest('/gists/' + id);
-      if (!g.public || (g.owner?.login || '').toLowerCase() !== GH_USER.toLowerCase()) { res.writeHead(404); return res.end(); }
-      const files = Object.values(g.files).slice(0, 20).map((f) => ({ name: f.filename, content: (f.content || '').slice(0, 200000), truncated: !!f.truncated || (f.content || '').length > 200000 }));
+      const g = await getGist(id);
+      if (g.missing) { res.writeHead(404); return res.end(); }
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=60, stale-while-revalidate=600' });
-      return res.end(JSON.stringify({ id, description: g.description || '', url: g.html_url, updated: g.updated_at, files }));
-    } catch (e) { res.writeHead(404); return res.end(); }
+      return res.end(JSON.stringify(g));
+    } catch (e) { return apiFail(res, e); }
   }
   const og = url.pathname.match(/^\/gist\/([0-9a-fA-F]{20,40})\/?$/);
   if (og) { res.writeHead(301, { Location: '/gists/' + og[1] }); return res.end(); }
@@ -952,7 +1040,7 @@ http.createServer(async (req, res) => {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function warm() {
   const y = new Date().getUTCFullYear();
-  const jobs = [...PERIODS.map((p) => () => getStats(p)), getContrib, ...Array.from({ length: 6 }, (_, i) => () => getYear(y - i)),
+  const jobs = [...PERIODS.map((p) => () => getStats(p)), () => getAuthored('pr'), () => getAuthored('issue'), getContrib, getInvolved, ...Array.from({ length: 6 }, (_, i) => () => getYear(y - i)),
     async () => { for (const o of await getOrgNames()) { await getOrg(o.login).catch((e) => console.error('warm org', e.message)); await sleep(500); } }];
   for (const j of jobs) { try { await j(); } catch (e) { console.error('warm:', e.message); } await sleep(500); }
 }
