@@ -5,6 +5,8 @@
   const EXTRA = [['Beijing','北京','Asia/Shanghai','CN',39.9,116.4],['Shenzhen','深圳','Asia/Shanghai','CN',22.5,114.1],['Guangzhou','広州','Asia/Shanghai','CN',23.1,113.3],['Osaka','大阪','Asia/Tokyo','JP',34.7,135.5],['Kyoto','京都','Asia/Tokyo','JP',35,135.8],['Nagoya','名古屋','Asia/Tokyo','JP',35.2,136.9],['Sapporo','札幌','Asia/Tokyo','JP',43.1,141.4],['Fukuoka','福岡','Asia/Tokyo','JP',33.6,130.4],['Naha','那覇','Asia/Tokyo','JP',26.2,127.7],['Busan','釜山','Asia/Seoul','KR',35.2,129],['Delhi','デリー','Asia/Kolkata','IN',28.6,77.2],['Mumbai','ムンバイ','Asia/Kolkata','IN',19.1,72.9],['Bengaluru','ベンガルール','Asia/Kolkata','IN',13,77.6],['Hanoi','ハノイ','Asia/Ho_Chi_Minh','VN',21,105.8],['Islamabad','イスラマバード','Asia/Karachi','PK',33.7,73],['Abu Dhabi','アブダビ','Asia/Dubai','AE',24.5,54.4],['San Francisco','サンフランシスコ','America/Los_Angeles','US',37.8,-122.4],['Seattle','シアトル','America/Los_Angeles','US',47.6,-122.3],['Las Vegas','ラスベガス','America/Los_Angeles','US',36.2,-115.1],['Houston','ヒューストン','America/Chicago','US',29.8,-95.4],['Washington, D.C.','ワシントンD.C.','America/New_York','US',38.9,-77],['Boston','ボストン','America/New_York','US',42.4,-71.1],['Atlanta','アトランタ','America/New_York','US',33.7,-84.4],['Miami','マイアミ','America/New_York','US',25.8,-80.2],['Montreal','モントリオール','America/Toronto','CA',45.5,-73.6],['Ottawa','オタワ','America/Toronto','CA',45.4,-75.7],['Rio de Janeiro','リオデジャネイロ','America/Sao_Paulo','BR',-22.9,-43.2],['Barcelona','バルセロナ','Europe/Madrid','ES',41.4,2.2],['Milan','ミラノ','Europe/Rome','IT',45.5,9.2],['Frankfurt','フランクフルト','Europe/Berlin','DE',50.1,8.7],['Munich','ミュンヘン','Europe/Berlin','DE',48.1,11.6],['Geneva','ジュネーブ','Europe/Zurich','CH',46.2,6.1],['Canberra','キャンベラ','Australia/Sydney','AU',-35.3,149.1],['Wellington','ウェリントン','Pacific/Auckland','NZ',-41.3,174.8],['Cape Town','ケープタウン','Africa/Johannesburg','ZA',-33.9,18.4]];
   const RENAME = { 'America/St_Johns': 'St. John’s', 'America/Sao_Paulo': 'São Paulo', 'America/Bogota': 'Bogotá', 'America/St_Barthelemy': 'St. Barthélemy', 'America/St_Thomas': 'St. Thomas', 'America/St_Lucia': 'St. Lucia', 'America/St_Kitts': 'St. Kitts', 'America/St_Vincent': 'St. Vincent', 'Atlantic/St_Helena': 'St. Helena' };
   const WORDS = { JP: 'にほん にっぽん', US: 'アメリカ 米国 usa america', GB: 'イギリス 英国 uk england britain', CN: 'ちゅうごく', KR: '韓国 かんこく korea', IN: 'インド', AE: 'uae', TW: '台湾', RU: 'ロシア' };
+  // Readings for the names written in kanji, so typing kana finds them too.
+  const READINGS = { Tokyo: 'とうきょう', Osaka: 'おおさか', Kyoto: 'きょうと', Nagoya: 'なごや', Sapporo: 'さっぽろ', Fukuoka: 'ふくおか', Naha: 'なは', Beijing: 'ぺきん', Shanghai: 'しゃんはい', Shenzhen: 'しんせん', Guangzhou: 'こうしゅう', 'Hong Kong': 'ほんこん', Taipei: 'たいぺい', Pyongyang: 'ぴょんやん', Busan: 'ぷさん' };
   // Shown before anything is typed, east of the date line first.
   const FEATURED = ['Pago Pago','Honolulu','Anchorage','Los Angeles','Denver','Chicago','New York','Halifax','St. John’s','São Paulo','Buenos Aires','Azores','London','Paris','Berlin','Cairo','Istanbul','Moscow','Tehran','Dubai','Karachi','Delhi','Kathmandu','Dhaka','Yangon','Bangkok','Singapore','Hong Kong','Beijing','Seoul','Tokyo','Adelaide','Sydney','Auckland','Kiritimati'];
   const regions = ['en', 'ja'].map((l) => { try { return new Intl.DisplayNames([l], { type: 'region' }); } catch { return null; } });
@@ -15,7 +17,7 @@
     .filter((c) => { try { TZ.offsetAt(c[2]); return true; } catch { return false; } })
     .map(([en, ja, zone, cc, lat, lon]) => {
       const [ce, cj] = regions.map((r) => (r && r.of(cc)) || cc);
-      return { en, ja, zone, cc, lat, lon, ce, cj, names: [fold(en), fold(ja)], text: fold([en, ja, ce, cj, cc, zone, WORDS[cc] || ''].join(' ')) };
+      return { en, ja, zone, cc, lat, lon, ce, cj, names: [fold(en), fold(ja)], text: fold([en, ja, ce, cj, cc, zone, WORDS[cc] || '', READINGS[en] || ''].join(' ')) };
     });
   const byName = new Map(cities.map((c) => [c.en, c]));
   const ALIAS = { 'Asia/Calcutta': 'Asia/Kolkata', 'Asia/Saigon': 'Asia/Ho_Chi_Minh', 'Asia/Katmandu': 'Asia/Kathmandu', 'Asia/Rangoon': 'Asia/Yangon', 'Europe/Kiev': 'Europe/Kyiv' };
@@ -32,7 +34,7 @@
   const gap = (off) => {
     const d = off - TZ.offsetAt(''), a = Math.abs(d);
     if (!d) return 'Same as you';
-    return (d > 0 ? '+' : '−') + Math.floor(a / 60) + (a % 60 ? ':' + String(a % 60).padStart(2, '0') : '') + 'h from you';
+    return (d > 0 ? '+' : '−') + Math.floor(a / 60) + 'h' + (a % 60 ? ' ' + (a % 60) + 'm' : '') + ' from you';
   };
   const dayWord = (off) => { const d = dayNo(off) - dayNo(TZ.offsetAt('')); return d > 0 ? 'Tomorrow' : d < 0 ? 'Yesterday' : ''; };
   const ICON = {
