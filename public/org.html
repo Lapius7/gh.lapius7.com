@@ -17,7 +17,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#141414">
 <link rel="stylesheet" href="/fonts/fonts.css?v=20261223">
-<link rel="stylesheet" href="/style.css?v=20261224cm1">
+<link rel="stylesheet" href="/style.css?v=20261224ui1">
 <style>
 .profile img.sq{border-radius:14px}
 .stats.s2{margin-top:0}
@@ -66,7 +66,7 @@
   <p class="foot2" id="foot"></p>
 </main>
 <script src="/routes.js?v=20261223r"></script>
-<script src="/common.js?v=20261224cm1"></script>
+<script src="/common.js?v=20261224ui1"></script>
 <script type="text/page">
 let repos = [];
 const stack = (parts) => { const t = parts.reduce((s,p) => s + p.v, 0) || 1;
@@ -80,7 +80,7 @@ function drawRepos(){
   $('repocount').textContent = `${list.length} / ${repos.length}`;
   $('repos').innerHTML = list.map(r => `<a class="repo" ${repoAttr(r.url, S.orgNames)}>
     <div><div class="rn">${esc(r.name)}${kinds(r)}${starCount(r.stargazerCount)}</div>${forkedFrom(r)}<div class="rd">${esc(r.description || '')}</div></div>
-    <div class="rm">${r.primaryLanguage ? `<span class="dot" style="background:${esc(r.primaryLanguage.color||'#888')}"></span>${esc(r.primaryLanguage.name)}` : ''}<br>${new Date(r.pushedAt).toLocaleDateString()}</div></a>`).join('')
+    <div class="rm">${r.primaryLanguage ? `<span class="dot" style="background:${esc(r.primaryLanguage.color||'#888')}"></span>${esc(r.primaryLanguage.name)}<br>` : ''}${new Date(r.pushedAt).toLocaleDateString()}</div></a>`).join('')
     || '<div class="rd" style="padding:12px 0">No match</div>';
 }
 
@@ -172,8 +172,8 @@ async function load(){
 load();
 window.SPA_PAGE = { owns: (p) => p.split('/')[2] === orgName && /^\/org\/[^/]+(\/(overview|work|activity|repos))?\/?$/.test(p), nav: (u) => { history.pushState(null, '', u); showPane(paneFromPath(), true); } };
 </script>
-<script src="/router.js?v=20261224cm1"></script>
-<script src="/fx.js?v=20261224cm1"></script>
+<script src="/router.js?v=20261224ui1"></script>
+<script src="/fx.js?v=20261224ui1"></script>
 <script src="/fx2.js?v=20261223h"></script>
 </body>
 </html>

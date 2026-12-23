@@ -18,7 +18,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#141414">
 <link rel="stylesheet" href="/fonts/fonts.css?v=20261223">
-<link rel="stylesheet" href="/style.css?v=20261224cm1">
+<link rel="stylesheet" href="/style.css?v=20261224ui1">
 </head>
 <body class="loading">
 <div id="tip"></div>
@@ -56,7 +56,7 @@
   <p class="foot2" id="foot"></p>
 </main>
 <script src="/routes.js?v=20261223r"></script>
-<script src="/common.js?v=20261224cm1"></script>
+<script src="/common.js?v=20261224ui1"></script>
 <script type="text/page">
 const n = (v) => Number(v || 0).toLocaleString('en-US');
 const plural = (v, one, many) => `${n(v)} ${v === 1 ? one : many}`;
@@ -160,8 +160,8 @@ window.SPA_PAGE = { owns: (p) => !!ROUTES.viewOf(p), nav: (u) => { history.pushS
 addEventListener('popstate', () => { const k = ROUTES.viewOf(location.pathname); if (k && pane(k)) show(k, history.state); });
 show(cur, history.state);
 </script>
-<script src="/router.js?v=20261224cm1"></script>
-<script src="/fx.js?v=20261224cm1"></script>
+<script src="/router.js?v=20261224ui1"></script>
+<script src="/fx.js?v=20261224ui1"></script>
 <script src="/fx2.js?v=20261223h"></script>
 </body>
 </html>

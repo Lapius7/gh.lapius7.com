@@ -20,7 +20,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#141414">
 <link rel="stylesheet" href="/fonts/fonts.css?v=20261223">
-<link rel="stylesheet" href="/style.css?v=20261224cm1">
+<link rel="stylesheet" href="/style.css?v=20261224ui1">
 </head>
 <body class="loading">
 <div class="banner"><canvas id="bn"></canvas></div>
@@ -57,7 +57,7 @@
         <div class="dow"><span></span><span>Mon</span><span></span><span>Wed</span><span></span><span>Fri</span><span></span><span></span></div>
         <div class="heat-scroll" id="heatscroll"><div class="months" id="months"></div><div class="cells" id="cells"></div></div>
       </div>
-      <div class="heat-foot"><span id="heatnote"></span>
+      <div class="heat-foot">
         <span class="legend">Less <i style="background:var(--l0)"></i><i style="background:var(--l1)"></i><i style="background:var(--l2)"></i><i style="background:var(--l3)"></i><i style="background:var(--l4)"></i> More</span></div>
     </div>
     <div class="extra" id="extra"></div>
@@ -110,7 +110,7 @@
 </main>
 
 <script src="/routes.js?v=20261223r"></script>
-<script src="/common.js?v=20261224cm1"></script>
+<script src="/common.js?v=20261224ui1"></script>
 <script type="text/page">
 let repos = [];
 
@@ -171,6 +171,9 @@ function drawHeat(days, total, rolling){
     const m = +d.date.slice(5, 7) - 1, col = Math.floor((i + first) / 7);
     if (d.weekday === 0 && m !== lastM && col < cols - 1) { months += `<span style="left:${col * (cs + gap)}px">${MON[m]}</span>`; lastM = m; }
   });
+  // a resize redraws the same year: keep the cells still
+  const drawn = `${days[0].date}:${rolling}:${total}`;
+  $('cells').classList.toggle('still', heat.dataset.drawn === drawn); heat.dataset.drawn = drawn;
   $('cells').innerHTML = cells; $('months').innerHTML = months;
   // 狭い幅では横スクロール。年が変わったときだけ最新週へ寄せ、resize では位置を保つ
   const sc = $('heatscroll'), key = `${days[0].date}:${rolling}`;
@@ -178,7 +181,6 @@ function drawHeat(days, total, rolling){
   $('yeartotal').textContent = `${total.toLocaleString()} contributions ${rolling ? 'in the last year' : 'in ' + heatYear}`;
   const act = days.filter(d => d.count > 0).length;
   $('heatsub').textContent = `${act} active days · ${days[0].date} → ${days[days.length - 1].date}`;
-  $('heatnote').textContent = 'Hover a cell for details';
 }
 addEventListener('resize', () => { if (heatData) drawHeat(heatData.days, heatData.total, heatData.rolling); });
 
@@ -242,7 +244,7 @@ function render(s){
   $('avatar').src = s.user.avatar;
   $('name').textContent = s.user.name || s.user.login;
   $('link').href = s.user.url; $('link').textContent = '@' + s.user.login;
-  $('meta').innerHTML = [['followers', s.user.followers], ['following', s.user.following], ['stars', s.user.stars], ['gists', s.user.gists]].map(([k, v]) => `<a href="/${k}"><b>${v}</b> ${k}</a>`).join('') + '<a href="/contribution">contributions to others</a>';
+  $('meta').innerHTML = [['followers', s.user.followers], ['following', s.user.following], ['stars', s.user.stars], ['gists', s.user.gists]].map(([k, v]) => `<a href="/${k}"><b>${v}</b> ${v === 1 ? k.replace(/(star|gist|follower)s$/, '$1') : k}</a>`).join('') + '<a href="/contribution">contributions to others</a>';
   drawCrumbs($('crumbs'), [{ login: s.user.login, avatarUrl: s.user.avatar, href: '/', org: false }, ...s.user.orgs.map(n => ({ ...n, href: '/org/' + n.login, org: true }))], s.user.login);
   document.title = `${s.user.name || s.user.login} · GitHub`;
 
@@ -282,7 +284,7 @@ function render(s){
   if (!s.gists.length) $('gists').innerHTML = '<div class="src-empty">No public gists</div>'; else 
   $('gists').innerHTML = s.gists.map(g => { const f = g.files[0] || {}; const more = g.files.length > 1 ? ` <span class="pill">+${g.files.length - 1}</span>` : '';
     return `<a class="repo" href="/gists/${esc(g.id)}"><div><div class="rn">${esc(f.name || g.id)}${more}${starCount(g.stars)}</div><div class="rd">${esc(g.description || '')}</div></div>
-    <div class="rm">${f.lang ? `<span class="dot" style="background:${esc(f.color || '#888')}"></span>${esc(f.lang)}` : ''}<br>${new Date(g.pushedAt).toLocaleDateString()}</div></a>`; }).join('');
+    <div class="rm">${f.lang ? `<span class="dot" style="background:${esc(f.color || '#888')}"></span>${esc(f.lang)}<br>` : ''}${new Date(g.pushedAt).toLocaleDateString()}</div></a>`; }).join('');
 
   drawOpen(document.querySelector('#tabs button.on')?.dataset.k || 'prs');
   $('events').innerHTML = s.events.map(e => `<a class="item" ${repoAttr(e.url, s.user.orgs)}><div><div class="t">${esc(e.text)}</div>${e.detail ? `<div class="s">${esc(e.detail)}</div>` : ''}</div><div class="r">${ago(e.at)}</div></a>`).join('') || '<div class="empty">No recent public activity</div>';
@@ -299,7 +301,7 @@ function drawRepos(){
   $('repocount').textContent = `${list.length} / ${repos.length}`;
   $('repos').innerHTML = list.map(r => `<a class="repo" href="/repos/${esc(r.name)}">
     <div><div class="rn">${esc(r.name)}${kinds(r)}${starCount(r.stargazerCount)}</div>${forkedFrom(r)}<div class="rd">${esc(r.description || '')}</div></div>
-    <div class="rm">${r.primaryLanguage ? `<span class="dot" style="background:${esc(r.primaryLanguage.color||'#888')}"></span>${esc(r.primaryLanguage.name)}` : ''}<br>${new Date(r.pushedAt).toLocaleDateString()}</div></a>`).join('')
+    <div class="rm">${r.primaryLanguage ? `<span class="dot" style="background:${esc(r.primaryLanguage.color||'#888')}"></span>${esc(r.primaryLanguage.name)}<br>` : ''}${new Date(r.pushedAt).toLocaleDateString()}</div></a>`).join('')
     || '<div class="rd" style="padding:12px 0">No match</div>';
 }
 
@@ -363,8 +365,8 @@ loadBins();
 load();
 window.SPA_PAGE = { owns: (p) => /^\/(overview|work|activity|repos|gists|sourcebin)?\/?$/.test(p), nav: (u) => { history.pushState(null, '', u); showPane(paneFromPath(), true); } };
 </script>
-<script src="/router.js?v=20261224cm1"></script>
-<script src="/fx.js?v=20261224cm1"></script>
+<script src="/router.js?v=20261224ui1"></script>
+<script src="/fx.js?v=20261224ui1"></script>
 <script src="/fx2.js?v=20261223h"></script>
 </body>
 </html>
