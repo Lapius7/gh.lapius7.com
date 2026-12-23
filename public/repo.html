@@ -20,7 +20,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#141414">
 <link rel="stylesheet" href="/fonts/fonts.css?v=20261223">
-<link rel="stylesheet" href="/style.css?v=20261223p">
+<link rel="stylesheet" href="/style.css?v=20261223q">
 </head>
 <body class="loading">
 <div class="banner"><canvas id="bn"></canvas></div>
@@ -57,7 +57,7 @@
   </div>
   <div class="err" id="err" hidden>Repository not found</div>
 </main>
-<script src="/common.js?v=20261223p"></script>
+<script src="/common.js?v=20261223q"></script>
 <script type="text/page">
 (async () => {
   // Why a repository owned by someone else is on this site: one row per kind of involvement.
@@ -118,6 +118,11 @@
     const SV = { dir: '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M1.5 4a1.5 1.5 0 0 1 1.5-1.5h2.9c.4 0 .8.2 1.1.5l.9 1h4.6A1.5 1.5 0 0 1 14 5.5v6A1.5 1.5 0 0 1 12.5 13h-9A1.5 1.5 0 0 1 2 11.5z" fill="currentColor"/></svg>', file: '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M4 1.7h4.6L12.3 5.4V13.5a.8.8 0 0 1-.8.8H4a.8.8 0 0 1-.8-.8v-11a.8.8 0 0 1 .8-.8z"/><path d="M8.4 1.9v3.6h3.6"/></svg>', up: '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 4 3 7.5 6.5 11M3.5 7.5h6a3 3 0 0 1 3 3V12"/></svg>' };
     const ico = (p, dir) => dir ? `<span class="fi dir">${SV.dir}</span>` : `<span class="fi" style="color:${FC[extOf(p)] || 'var(--muted)'}">${SV.file}</span>`;
     const enc = (p) => p.split('/').filter(Boolean).map(encodeURIComponent).join('/');
+    // API failures throw a status number (0 = network); anything else is a bug in drawing the page.
+    const why = (e, missing = 'Not found') => {
+      if (typeof e !== 'number') { console.error(e); return 'Could not display this (script error)'; }
+      return e === 404 ? missing : e === 429 ? 'GitHub API rate limit reached, try again later' : e ? `Failed to load (HTTP ${e})` : 'Network error';
+    };
     const encRef = (r) => r.split('/').map(encodeURIComponent).join('/');
     const href = (p, ref = curRef) => p ? `${base}/${encRef(ref)}/${enc(p)}` : ref === d.defaultBranch ? base : `${base}/${encRef(ref)}`;
     // longest known branch/tag that prefixes the remaining segments; unknown refs fall back to the first segment
@@ -215,10 +220,10 @@
       const reveal = () => still || v.scrollIntoView({ behavior: jump ? 'instant' : 'smooth', block: jump || fresh ? 'start' : 'nearest' });
       const fk = curRef + ':' + p;
       let f = files.get(fk);
-      try { if (!f) { const r = await fetch(`/api/repo-file?name=${encodeURIComponent(full)}&path=${encodeURIComponent(p)}&ref=${encodeURIComponent(curRef)}`); if (!r.ok) throw 0; f = await r.json(); files.set(fk, f); } }
-      catch {
+      try { if (!f) { const r = await fetch(`/api/repo-file?name=${encodeURIComponent(full)}&path=${encodeURIComponent(p)}&ref=${encodeURIComponent(curRef)}`).catch(() => { throw 0; }); if (!r.ok) throw r.status; f = await r.json(); files.set(fk, f); } }
+      catch (e) {
         if (tok !== seq) return;
-        v.innerHTML = head('') + '<div class="v-state">Failed to load · <button type="button" class="more">Retry</button></div>';
+        v.innerHTML = head('') + '<div class="v-state">' + why(e) + ' · <button type="button" class="more">Retry</button></div>';
         v.querySelector('.v-state .more').onclick = () => open(p, a, b, jump, still);
         v.querySelector('[data-a="close"]').onclick = () => { history.pushState(null, '', href(curDir)); hideViewer(); };
         return;
@@ -286,8 +291,13 @@
     // ---- sub pages: one element per URL, so a late response only ever fills its own view ----
     const blk = $('subBlk');
     const n_ = (x) => Number(x).toLocaleString();
-    const getX = async (kind, q) => { const r = await fetch(`/api/repo-extra?name=${encodeURIComponent(full)}&kind=${kind}${q || ''}`); if (!r.ok) throw r.status; return r.json(); };
-    const get = async (path) => { const r = await fetch(path); if (!r.ok) throw r.status; return r.json(); };
+    const getX = (kind, q) => get(`/api/repo-extra?name=${encodeURIComponent(full)}&kind=${kind}${q || ''}`);
+    const get = async (path) => {
+      let r;
+      try { r = await fetch(path); } catch { throw 0; }
+      if (!r.ok) throw r.status;
+      return r.json().catch(() => { throw 502; });
+    };
     const loading = '<div class="src"><div class="src-empty" role="status">Loading…</div></div>';
     const fail = (el, text, retry) => {
       el.innerHTML = `<div class="src"><div class="src-empty">${text}${retry ? ' · <button type="button" class="more">Retry</button>' : ''}</div></div>`;
@@ -310,9 +320,9 @@
           if (!L.children.length) L.innerHTML = `<div class="src-empty">${empty}</div>`;
           M.innerHTML = r.more ? '<button type="button" class="more">Load more</button>' : '';
           page++;
-        } catch {
+        } catch (e) {
           if (page === 1) v.bad = true;
-          M.innerHTML = `<span class="sb-load">Failed to load · <a href="${esc(d.url)}/${kind === 'stars' ? 'stargazers' : kind}" target="_blank" rel="noopener">View on GitHub ↗</a></span> <button type="button" class="more">Retry</button>`;
+          M.innerHTML = `<span class="sb-load">${why(e)} · <a href="${esc(d.url)}/${kind === 'stars' ? 'stargazers' : kind}" target="_blank" rel="noopener">View on GitHub ↗</a></span> <button type="button" class="more">Retry</button>`;
         }
         busy = false;
       };
@@ -350,6 +360,7 @@
         parts.set(part, el);
         const run = async () => {
           try {
+            const pr = t.kind === 'pull';
             if (!part) {
               const meta = [t.labels.length && `<div class="th-row"><span>Labels</span>${labelsOf(t.labels)}</div>`, t.assignees.length && `<div class="th-row"><span>Assignees</span>${t.assignees.map((u) => `<a href="${esc(u.url)}" target="_blank" rel="noopener">${esc(u.login)}</a>`).join(', ')}</div>`, t.milestone && `<div class="th-row"><span>Milestone</span>${esc(t.milestone)}</div>`, pr && `<div class="th-row"><span>Changes</span><b class="pa">+${t.info.additions}</b> <b class="pd">−${t.info.deletions}</b> in ${t.info.files} files</div>`].filter(Boolean).join('');
               el.innerHTML = `${meta ? `<div class="th-meta2">${meta}</div>` : ''}<div class="th-tl">${card(t.author, t.at, t.body, role(t.assoc))}${t.timeline.map(tl).join('')}</div>${t.commentsCut ? '<p class="th-note">Showing the first 100 comments. <a href="' + esc(t.url) + '" target="_blank" rel="noopener">See the rest on GitHub ↗</a></p>' : ''}`;
@@ -359,7 +370,7 @@
             const r = await get(`/api/repo-thread?name=${encodeURIComponent(full)}&n=${t.n}&part=${part}`);
             el.innerHTML = part === 'files' ? diffs(r.files, t.info.files > 100)
               : `<div class="sb-list rows">${r.commits.map((c) => `<a class="ir" href="${base}/commit/${esc(c.sha)}"><div class="ib"><div class="it">${esc(c.msg)}</div><div class="is">${esc(c.author)} · ${ago(c.at)}</div></div><span class="ic">${esc(c.sha.slice(0, 7))}</span></a>`).join('') || '<div class="src-empty">No commits</div>'}</div>`;
-          } catch { fail(el, 'Failed to load', run); }
+          } catch (e) { fail(el, why(e), run); }
         };
         run();
         return el;
@@ -386,7 +397,7 @@
           v.show(want);
         } catch (e) {
           v.bad = true;
-          fail(v.el, e === 404 ? 'Not found' : 'Failed to load', run);
+          fail(v.el, why(e), run);
         }
       };
       run();
@@ -402,7 +413,7 @@
           title(pg.key, v.title);
         } catch (e) {
           v.bad = true;
-          fail(v.el, e === 404 ? 'Commit not found' : 'Failed to load', run);
+          fail(v.el, why(e, 'Commit not found'), run);
         }
       };
       v.show = () => { if (v.title) title(pg.key, v.title); };
@@ -439,7 +450,7 @@
             el.innerHTML = `<div class="sb-head"><h2>License</h2></div><div class="lic"><div class="lic-top"><b>${esc(L.name)}</b>${L.spdx ? `<span class="chip">${esc(L.spdx)}</span>` : ''}</div>${L.description ? `<p class="lic-d">${esc(L.description)}</p>` : ''}${L.permissions.length + L.conditions.length + L.limitations.length ? `<div class="lic-cols">${col('Permissions', 'p', L.permissions)}${col('Conditions', 'c', L.conditions)}${col('Limitations', 'l', L.limitations)}</div>` : ''}</div><div class="viewer"><div class="v-head"><div class="v-title"><b>${esc(L.file)}</b></div><div class="v-meta">${lines.length} lines · ${fmt(L.size)}</div><div class="v-acts"><a href="${esc(L.url)}" target="_blank" rel="noopener">GitHub ↗</a></div></div><div class="code wrap" role="region" aria-label="${esc(L.file)}" tabindex="0">${lines.map((l, i) => `<div class="l"><span class="n" data-n="${i + 1}"></span><span class="c">${esc(l)}</span></div>`).join('')}</div></div>`;
         } catch (e) {
           v.bad = true;
-          fail(el, e === 404 && !d.license ? 'No license file in this repository' : 'Failed to load', run);
+          fail(el, why(e, d.license ? 'Not found' : 'No license file in this repository'), run);
           el.insertAdjacentHTML('afterbegin', head('License'));
         }
       };
@@ -514,12 +525,12 @@
     $('commits').innerHTML = d.commits.map((c) => `<a class="item" href="${base}/commit/${esc(c.url.split('/').pop())}"><div><div class="t">${esc(c.message)}</div><div class="s">${esc(c.author)}</div></div><div class="r">${ago(c.date)}</div></a>`).join('') || '<div class="empty">No commits</div>';
     $('foot').textContent = `Created ${new Date(d.createdAt).toLocaleDateString()} · ${d.defaultBranch}`;
     $('app').hidden = false;
-  } catch (e) { console.error("repo", e && e.stack || e); $("err").hidden = false; }
+  } catch (e) { console.error("repo", e && e.stack || e); const m = typeof e === 'number' ? (e === 404 ? 'Repository not found' : e === 429 ? 'GitHub API rate limit reached, try again later' : e ? `Failed to load (HTTP ${e})` : 'Network error') : 'Could not display this (script error)'; $("err").textContent = m; $("err").hidden = false; }
   document.body.classList.remove('loading');
 })();
 </script>
-<script src="/router.js?v=20261223p"></script>
-<script src="/fx.js?v=20261223p"></script>
+<script src="/router.js?v=20261223q"></script>
+<script src="/fx.js?v=20261223q"></script>
 <script src="/fx2.js?v=20261223h"></script>
 </body>
 </html>

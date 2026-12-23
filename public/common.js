@@ -21,7 +21,7 @@ const apiCache = new Map();
 const api = (u) => {
   const hit = apiCache.get(u);
   if (hit && Date.now() - hit.t < 120000) return hit.p;
-  const p = fetch(u).then((r) => { if (!r.ok) throw r.status; return r.json(); });
+  const p = fetch(u).catch(() => { throw 0; }).then((r) => { if (!r.ok) throw r.status; return r.json().catch(() => { throw 502; }); });
   apiCache.set(u, { t: Date.now(), p });
   p.catch(() => apiCache.delete(u));
   return p;

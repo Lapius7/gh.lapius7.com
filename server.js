@@ -103,6 +103,18 @@ function streaks(days, today) {
   return { current, longest };
 }
 
+// GitHub's failures keep their status so the reader can be told why; a rate limit always reads as 429.
+function ghError(r, what) {
+  const limited = r.status === 429 || (r.status === 403 && (r.headers.get('x-ratelimit-remaining') === '0' || r.headers.has('retry-after')));
+  return Object.assign(new Error(what), { status: limited ? 429 : r.status });
+}
+function apiFail(res, e) {
+  const status = e.status === 429 || e.status === 404 ? e.status : 502;
+  console.error(status, e.message);
+  res.writeHead(status, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify({ error: { 429: 'rate_limited', 404: 'not_found', 502: 'upstream_error' }[status] }));
+}
+
 async function gql(query, variables, tries = 3) {
   try { return await gql1(query, variables); }
   catch (e) { if (tries <= 1) throw e; await new Promise((r) => setTimeout(r, 600)); return gql(query, variables, tries - 1); }
@@ -114,7 +126,11 @@ async function gql1(query, variables) {
     body: JSON.stringify({ query, variables }),
   });
   const j = await r.json();
-  if (!r.ok || j.errors) throw new Error(JSON.stringify(j.errors || j).slice(0, 300));
+  if (!r.ok || j.errors) {
+    const e = ghError(r, JSON.stringify(j.errors || j).slice(0, 300));
+    if ((j.errors || []).some((x) => x.type === 'RATE_LIMITED')) e.status = 429;
+    throw e;
+  }
   return j.data;
 }
 
@@ -122,7 +138,7 @@ const rest = async (p, accept = 'application/vnd.github+json') => {
   const r = await fetch('https://api.github.com' + p, {
     headers: { Authorization: `bearer ${GH_TOKEN}`, Accept: accept, 'User-Agent': 'gh.lapius7.com' },
   });
-  if (!r.ok) throw new Error(`${r.status} ${p}`);
+  if (!r.ok) throw ghError(r, `${r.status} ${p}`);
   return r.json();
 };
 
@@ -368,7 +384,7 @@ async function buildOrg(login) {
 const ORG_TTL = 3 * TTL;
 async function ghHtml(p) {
   const r = await fetch('https://api.github.com' + p, { headers: { Authorization: `bearer ${GH_TOKEN}`, Accept: 'application/vnd.github.html+json', 'User-Agent': 'gh.lapius7.com' } });
-  if (!r.ok) throw new Error(`${r.status} ${p}`);
+  if (!r.ok) throw ghError(r, `${r.status} ${p}`);
   return r.text();
 }
 // GitHub が整形済みの README HTML を返す。念のため script/イベント属性を除き、相対リンクを絶対化する
@@ -415,7 +431,7 @@ const getTree = (owner, name, ref) => cached(`tree2:${owner}/${name}@${ref}`.toL
 });
 const getFile = (owner, name, ref, p) => cached(`file:${owner}/${name}@${ref}:${p}`.toLowerCase(), 30 * 60 * 1000, async () => {
   const j = await rest(`/repos/${owner}/${name}/contents/${p.split('/').map(encodeURIComponent).join('/')}?ref=${encodeURIComponent(ref)}`);
-  if (Array.isArray(j) || j.type !== 'file') throw new Error('not file');
+  if (Array.isArray(j) || j.type !== 'file') throw Object.assign(new Error('not file'), { status: 404 });
   if (j.size > 300000) return { size: j.size, text: null };
   const buf = Buffer.from(j.content || '', 'base64');
   if (buf.includes(0)) return { size: j.size, text: null };
@@ -485,7 +501,7 @@ const LANG_COLORS = { JavaScript: '#f1e05a', TypeScript: '#3178c6', Python: '#35
 const getRepoPage = (owner, name) => cached(`repopage3:${owner}/${name}`.toLowerCase(), 10 * 60 * 1000, async () => {
   const base = `/repos/${owner}/${name}`;
   const r = await rest(base);
-  if (r.private) throw new Error('private');
+  if (r.private) throw Object.assign(new Error('private'), { status: 404 });
   const [langs, commits, rel, contribs, tree, readme, branches, tags] = await Promise.all([
     rest(base + '/languages').catch(() => ({})), rest(base + '/commits?per_page=6').catch(() => []), rest(base + '/releases/latest').catch(() => null),
     rest(base + '/contributors?per_page=24').catch(() => []),
@@ -756,7 +772,7 @@ http.createServer(async (req, res) => {
       const body = JSON.stringify(await getRepoExtra(owner, name, kind, st, page));
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=120' });
       return res.end(body);
-    } catch (e) { res.writeHead(404); return res.end(); }
+    } catch (e) { return apiFail(res, e); }
   }
   if (url.pathname === '/api/repo-thread' || url.pathname === '/api/repo-commit') {
     try {
@@ -775,7 +791,7 @@ http.createServer(async (req, res) => {
       }
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=60' });
       return res.end(JSON.stringify(out));
-    } catch (e) { res.writeHead(404); return res.end(); }
+    } catch (e) { return apiFail(res, e); }
   }
   if (url.pathname === '/api/repo-tree') {
     try {
@@ -785,7 +801,7 @@ http.createServer(async (req, res) => {
       const t = await getTree(owner, name, ref);
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=120' });
       return res.end(JSON.stringify(t));
-    } catch (e) { res.writeHead(404); return res.end(); }
+    } catch (e) { return apiFail(res, e); }
   }
   if (url.pathname === '/api/repo-file') {
     try {
@@ -796,7 +812,7 @@ http.createServer(async (req, res) => {
       const body = JSON.stringify(await getFile(owner, name, ref, p));
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=300' });
       return res.end(body);
-    } catch (e) { res.writeHead(404); return res.end(); }
+    } catch (e) { return apiFail(res, e); }
   }
   const moved = fromOld(url.pathname);
   if (moved !== url.pathname) { res.writeHead(301, { Location: moved + url.search }); return res.end(); }
@@ -808,7 +824,7 @@ http.createServer(async (req, res) => {
       // ?full=1: the name is owner/name instead of one of the user's repositories.
       const prefix = api ? (url.searchParams.has('full') ? 'other-repos' : 'repos') : page[1];
       const target = api ? (url.searchParams.get('name') || '') : page[2];
-      const R = await resolveRepo(target, !api, prefix).catch((e) => { console.error(e.message); return null; });
+      const R = await resolveRepo(target, !api, prefix).catch((e) => { if (e.status !== 404) throw e; return null; });
       if (!api) {
         const [first, second, ...more] = target.split('/');
         // One canonical address per repository (org repos were once served under /repos/<org>/<name>).
@@ -840,7 +856,13 @@ http.createServer(async (req, res) => {
         .replace(/__URL__/g, esc(`https://gh.lapius7.com${pagePath}`)).replace(/__IMG__/g, esc(`https://gh.lapius7.com/og${pagePath}.png?v=${OG_V}`));
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
       return res.end(html);
-    } catch (e) { console.error(e.message); res.writeHead(404); return res.end(); }
+    } catch (e) {
+      if (url.pathname === '/api/repo') return apiFail(res, e);
+      const status = e.status === 429 || e.status === 404 ? e.status : 502;
+      console.error(status, e.message);
+      res.writeHead(status, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+      return res.end({ 429: 'GitHub API rate limit reached. Try again later.', 404: 'Not found', 502: 'Could not reach GitHub. Reload to try again.' }[status]);
+    }
   }
   if (url.pathname === '/api/people') {
     const kind = url.searchParams.get('kind'), after = url.searchParams.get('after') || '';
