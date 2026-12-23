@@ -20,7 +20,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#141414">
 <link rel="stylesheet" href="/fonts/fonts.css?v=20261223">
-<link rel="stylesheet" href="/style.css?v=20261223tz4">
+<link rel="stylesheet" href="/style.css?v=20261223sw1">
 </head>
 <body class="loading">
 <div class="banner"><canvas id="bn"></canvas></div>
@@ -59,7 +59,7 @@
   <div class="err" id="err" hidden>Repository not found</div>
 </main>
 <script src="/routes.js?v=20261223r"></script>
-<script src="/common.js?v=20261223tz4"></script>
+<script src="/common.js?v=20261223sw1"></script>
 <script type="text/page">
 (async () => {
   // Why a repository owned by someone else is on this site: one row per kind of involvement.
@@ -395,7 +395,10 @@
           a.classList.toggle('on', on);
           if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
         });
-        v.el.querySelector('.th-part').replaceChildren(partOf(k));
+        const box = v.el.querySelector('.th-part'), draw = () => box.replaceChildren(partOf(k));
+        // the first part is drawn at once; later tabs leave and arrive
+        if (box.firstChild && box.firstChild !== parts.get(k) && window.swapView) swapView(box, [box], draw);
+        else if (box._out) swapView(box, [box], draw); else draw();
         title(pg.key, `${t.title} (#${t.n})`);
       };
       const run = async () => {
@@ -442,7 +445,7 @@
         }
         box.replaceChildren(el);
       };
-      v.el.querySelector('.seg').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; keepScroll(v.el); v.el.querySelectorAll('.seg button').forEach((x) => x.setAttribute('aria-pressed', x === b)); pick(b.dataset.s); };
+      v.el.querySelector('.seg').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; keepScroll(v.el); v.el.querySelectorAll('.seg button').forEach((x) => x.setAttribute('aria-pressed', x === b)); swapView(v.el.querySelector('.seg'), [box], () => pick(b.dataset.s)); };
       pick('open');
     };
     const openPeople = (v, kind) => {
@@ -520,14 +523,21 @@
       open(p, a, b, mode === 'first', mode === 'pop');
     };
     $('refSel').onchange = (e) => nav(href(openPath || curDir || '', e.target.value));
-    const nav = (u) => { history.pushState(null, '', u); route('nav'); };
+    const after = (bar) => [...bar.parentElement.children].slice([...bar.parentElement.children].indexOf(bar) + 1);
+    const move = (mode) => {
+      const pg = pageOf(location.pathname), bar = $('rtabs');
+      if (!window.swapView || (pg.key === cur && !bar._out)) return route(mode);
+      setTab(pg.tab);
+      swapView(bar, () => after(bar), () => route(mode));
+    };
+    const nav = (u) => { history.pushState(null, '', u); move('nav'); };
     const onLink = (e) => {
       const a = e.target.closest('a[href]');
       if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target) return;
       e.preventDefault(); nav(a.getAttribute('href'));
     };
     $('files').addEventListener('click', onLink); $('crumb').addEventListener('click', onLink);
-    addEventListener('popstate', () => route('pop'));
+    addEventListener('popstate', () => move('pop'));
     window.SPA_PAGE = { owns: (path) => !!restOf(path), nav };
     addEventListener('keydown', (e) => { if (e.key === 'Escape' && openPath && !document.querySelector('#cmdk.open') && !['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) { history.pushState(null, '', href(curDir)); hideViewer(); } });
     $('app').hidden = false;
@@ -540,8 +550,8 @@
   document.body.classList.remove('loading');
 })();
 </script>
-<script src="/router.js?v=20261223v"></script>
-<script src="/fx.js?v=20261223tz4"></script>
+<script src="/router.js?v=20261223sw1"></script>
+<script src="/fx.js?v=20261223sw1"></script>
 <script src="/fx2.js?v=20261223h"></script>
 </body>
 </html>

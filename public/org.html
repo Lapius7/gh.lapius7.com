@@ -17,7 +17,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#141414">
 <link rel="stylesheet" href="/fonts/fonts.css?v=20261223">
-<link rel="stylesheet" href="/style.css?v=20261223tz4">
+<link rel="stylesheet" href="/style.css?v=20261223sw1">
 <style>
 .profile img.sq{border-radius:14px}
 .stats.s2{margin-top:0}
@@ -66,7 +66,7 @@
   <p class="foot2" id="foot"></p>
 </main>
 <script src="/routes.js?v=20261223r"></script>
-<script src="/common.js?v=20261223tz4"></script>
+<script src="/common.js?v=20261223sw1"></script>
 <script type="text/page">
 let repos = [];
 const stack = (parts) => { const t = parts.reduce((s,p) => s + p.v, 0) || 1;
@@ -98,10 +98,16 @@ function drawOpen(k, page){
     + (pages > 1 ? `<div class="pager"><button data-d="-1"${openPage === 0 ? ' disabled' : ''}>Prev</button><span>${openPage + 1} / ${pages} · ${o.total} total</span><button data-d="1"${openPage >= pages - 1 ? ' disabled' : ''}>Next</button></div>` : '') : '<div class="empty">Nothing here</div>';
 }
 $('openlist').addEventListener('click', (e) => {
-  const b = e.target.closest('.pager button'); if (b && !b.disabled) drawOpen(openKey, openPage + Number(b.dataset.d));
+  const b = e.target.closest('.pager button'); if (!b || b.disabled) return;
+  openPage += Number(b.dataset.d);
+  swapView($('tabs'), [$('openlist')], () => drawOpen(openKey, openPage));
 });
 
-$('tabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) drawOpen(b.dataset.k); });
+$('tabs').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b || b.classList.contains('on')) return;
+  document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x === b));
+  swapView($('tabs'), [$('openlist')], () => drawOpen(b.dataset.k));
+});
 function render(s){
   S = s;
   document.body.classList.remove('loading');
@@ -137,13 +143,14 @@ const PANES = ['overview', 'work', 'activity', 'repos'];
 if (!location.pathname.startsWith('/org/')) history.replaceState(null, '', '/org' + location.pathname + location.search);
 const orgName = location.pathname.split('/')[2];
 const paneFromPath = () => { const p = location.pathname.split('/')[3]; return PANES.includes(p) ? p : 'overview'; };
-function showPane(p){
+function showPane(p, move){
   keepScroll($('app'));
   document.querySelectorAll('#ptabs a').forEach(a => { const on = a.dataset.p === p; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
-  document.querySelectorAll('.pane').forEach(el => { el.hidden = el.dataset.p !== p; });
+  const draw = () => document.querySelectorAll('.pane').forEach(el => { el.hidden = el.dataset.p !== p; });
+  if (move && window.swapView) swapView($('ptabs'), () => [...document.querySelectorAll('.pane')], draw); else draw();
 }
 document.querySelectorAll('#ptabs a').forEach(a => { a.href = `/org/${orgName}/${a.dataset.p}`; });
-addEventListener('popstate', () => showPane(paneFromPath()));
+addEventListener('popstate', () => showPane(paneFromPath(), true));
 showPane(paneFromPath());
 $('q').oninput = drawRepos;
 async function load(){
@@ -163,10 +170,10 @@ async function load(){
   }
 }
 load();
-window.SPA_PAGE = { owns: (p) => p.split('/')[2] === orgName && /^\/org\/[^/]+(\/(overview|work|activity|repos))?\/?$/.test(p), nav: (u) => { history.pushState(null, '', u); showPane(paneFromPath()); } };
+window.SPA_PAGE = { owns: (p) => p.split('/')[2] === orgName && /^\/org\/[^/]+(\/(overview|work|activity|repos))?\/?$/.test(p), nav: (u) => { history.pushState(null, '', u); showPane(paneFromPath(), true); } };
 </script>
-<script src="/router.js?v=20261223v"></script>
-<script src="/fx.js?v=20261223tz4"></script>
+<script src="/router.js?v=20261223sw1"></script>
+<script src="/fx.js?v=20261223sw1"></script>
 <script src="/fx2.js?v=20261223h"></script>
 </body>
 </html>

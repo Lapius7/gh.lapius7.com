@@ -94,7 +94,8 @@ a.item:hover .t{text-decoration:underline}
 .heat-title{font-size:13px;font-weight:500}.heat-title small{display:block;color:var(--muted);font-weight:400;font-size:12px;margin-top:1px}
 .years{display:flex;gap:4px;flex-wrap:wrap}
 .years button{background:none;border:1px solid transparent;color:var(--muted);font:inherit;font-size:12px;padding:2px 9px;border-radius:999px;cursor:pointer}
-.years button:hover{color:var(--text)}.years button.on{background:var(--line);color:var(--text)}
+.years button:hover{color:var(--text)}.years button[aria-pressed="true"]{color:var(--text)}
+.years:not(.fx-sw) button[aria-pressed="true"]{background:var(--line)}
 .heat{--cs:10px;--gap:2px;display:grid;grid-template-columns:30px 1fr;gap:8px;font-size:10px;color:var(--muted)}
 .dow{display:grid;grid-template-rows:16px repeat(7,var(--cs));gap:var(--gap);align-items:center}
 .dow span{line-height:var(--cs);font-size:10px}
@@ -216,12 +217,17 @@ h1,h2{text-wrap:balance}
 .crumbs a.ic img,.av img,.orgs img{outline:1px solid rgba(255,255,255,.1);outline-offset:-1px}
 :root[data-theme="light"] .crumbs a.ic img,:root[data-theme="light"] .av img,:root[data-theme="light"] .orgs img{outline-color:rgba(0,0,0,.1)}
 
-/* sliding tab underline */
-.tabs{position:relative}
-.tabs.fx-bar button.on,.tabs.fx-bar a.on{border-color:transparent}
-.tabs .ind{position:absolute;left:0;top:0;height:1px;width:0;background:var(--text);pointer-events:none}
-.tabs.ready .ind{transition:transform .32s cubic-bezier(.2,0,0,1),width .32s cubic-bezier(.2,0,0,1)}
-
+/* switchers: the mark under or behind the chosen item (placed by fx.js) */
+.tabs,.th-tabs,.years,.seg,.crumbs{position:relative}
+.sw-ind{position:absolute;left:0;top:0;width:0;height:0;box-sizing:border-box;pointer-events:none}
+.sw-ind.slide{transition:transform var(--move) var(--ease),width var(--move) var(--ease),height var(--move) var(--ease),border-radius var(--move) var(--ease)}
+.tabs.fx-sw button.on,.tabs.fx-sw a.on,.th-tabs.fx-sw a.on,.crumbs.fx-sw a.ic.on{border-color:transparent}
+.sw-ind.ind{background:var(--text)}
+.sw-ind.yr{background:var(--line)}
+.years button{position:relative}
+.sw-ind.ring{border:2px solid var(--text)}
+.crumbs.fx-sw a.ic.on{transform:none}
+.tabs button,.ptabs a,.th-tabs a,.years button,.seg button,.v-acts button{transition:color var(--move) var(--ease),background-color var(--fade),border-color var(--fade),transform .15s}
 /* pointer spotlight */
 @media (hover:hover){
   .card,.search{isolation:isolate}
@@ -262,7 +268,6 @@ kbd{font:11px/16px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted
 @keyframes rvIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 @keyframes grow{from{transform:scaleY(0)}to{transform:none}}
 @keyframes wipe{from{clip-path:inset(0 100% 0 0 round 5px)}to{clip-path:inset(0 0 0 0 round 5px)}}
-@keyframes paneIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 .fx .rv{opacity:0}
 .fx .rv.in{animation:rvIn .5s cubic-bezier(.2,0,0,1) var(--rd,0ms) both}
 .fx .bars i{transform-origin:50% 100%}
@@ -270,8 +275,7 @@ kbd{font:11px/16px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted
 .fx .bars.go i{animation:grow .6s cubic-bezier(.2,0,0,1) calc(var(--i,0)*35ms) both}
 .fx .stack:not(.go){clip-path:inset(0 100% 0 0 round 5px)}
 .fx .stack.go{animation:wipe .8s cubic-bezier(.2,0,0,1) both}
-.fx-nav .pane:not([hidden]){animation:paneIn .3s cubic-bezier(.2,0,0,1) both}
-@media (prefers-reduced-motion:reduce){.totop,.kbtn,#cmdk,.cm-panel,.tabs .ind,.tabs.ready .ind{transition:none}.fx-nav .pane:not([hidden]){animation:none}}
+@media (prefers-reduced-motion:reduce){.totop,.kbtn,#cmdk,.cm-panel,.sw-ind.slide{transition:none}}
 
 /* pixel-align: integer line-heights and fixed heights so glyphs sit on the pixel grid */
 .theme,.kbtn{box-sizing:border-box;height:28px;padding-top:0;padding-bottom:0;line-height:20px;display:inline-flex;align-items:center;justify-content:center}
@@ -355,12 +359,10 @@ a.chip:hover{border-color:var(--muted)}a.chip:active{transform:scale(.96)}
 .seg{position:relative;display:inline-flex;padding:2px;border-radius:8px;background:color-mix(in srgb,var(--text) 7%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--text) 7%,transparent);-webkit-backdrop-filter:blur(12px) saturate(1.6);backdrop-filter:blur(12px) saturate(1.6)}
 .seg button{position:relative;height:24px;padding:0 12px;border:0;border-radius:6px;background:none;color:var(--muted);font:inherit;font-size:12px;line-height:20px;cursor:pointer;transition:color .2s,background-color .15s,transform .15s}
 .seg button:hover,.seg button[aria-pressed="true"]{color:var(--text)}
-.seg:not(.fx-seg) button[aria-pressed="true"]{background:var(--panel)}
+.seg:not(.fx-sw) button[aria-pressed="true"]{background:var(--panel)}
 .seg button:active{transform:scale(.96)}
-.seg .thumb{position:absolute;left:0;top:2px;width:0;height:24px;border-radius:6px;pointer-events:none;background:linear-gradient(180deg,rgba(255,255,255,.17),rgba(255,255,255,.07));-webkit-backdrop-filter:blur(6px) saturate(1.8);backdrop-filter:blur(6px) saturate(1.8);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),inset 0 0 0 1px rgba(255,255,255,.09),0 2px 8px rgba(0,0,0,.32)}
+.seg .thumb{background:linear-gradient(180deg,rgba(255,255,255,.17),rgba(255,255,255,.07));-webkit-backdrop-filter:blur(6px) saturate(1.8);backdrop-filter:blur(6px) saturate(1.8);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),inset 0 0 0 1px rgba(255,255,255,.09),0 2px 8px rgba(0,0,0,.32)}
 :root[data-theme="light"] .seg .thumb{background:linear-gradient(180deg,rgba(255,255,255,.95),rgba(255,255,255,.7));box-shadow:inset 0 1px 0 #fff,inset 0 0 0 1px rgba(255,255,255,.6),0 1px 2px rgba(0,0,0,.08),0 3px 10px rgba(0,0,0,.1)}
-.seg.ready .thumb{transition:transform .42s cubic-bezier(.3,1.3,.5,1),width .42s cubic-bezier(.3,1.3,.5,1)}
-@media (prefers-reduced-motion:reduce){.seg.ready .thumb{transition:none}}
 .sb-list{background:var(--panel);border-radius:12px;box-shadow:0 0 0 1px var(--line);overflow:hidden}
 .sb-list:empty{display:none}
 #lblk{padding-bottom:max(64px,env(safe-area-inset-bottom))}

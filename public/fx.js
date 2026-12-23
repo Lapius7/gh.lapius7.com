@@ -35,48 +35,74 @@
     t.style.setProperty('--my', (e.clientY - r.top) + 'px');
   }, { passive: true });
 
-  // ---- tab bars: a single underline that slides between tabs; panes fade in on switch ----
-  const placeInd = (bar) => {
-    const on = $('button.on,a.on', bar), ind = bar._ind;
-    if (!on) { ind.style.width = '0'; return; } // a view that belongs to no tab
-    if (!on.offsetWidth) return;
-    ind.style.width = on.offsetWidth + 'px';
-    ind.style.transform = `translate(${on.offsetLeft}px,${on.offsetTop + on.offsetHeight - 1}px)`;
-    if (!ind._ready) requestAnimationFrame(() => requestAnimationFrame(() => { ind._ready = 1; bar.classList.add('ready'); }));
+  // ---- switchers: one mark slides from the old choice to the new one ----
+  // [bar, chosen item, shape, class of the mark]. A line sits under the item; a box covers it.
+  const SWITCHERS = [
+    ['.tabs', 'button.on,a.on', 'line', 'ind'],
+    ['.th-tabs', 'a.on', 'line', 'ind'],
+    ['.seg', 'button[aria-pressed="true"]', 'box', 'thumb'],
+    ['.years', 'button[aria-pressed="true"]', 'box', 'yr'],
+    ['.crumbs', 'a.ic.on', 'box', 'ring'],
+  ];
+  const place = (bar) => {
+    const [sel, line] = bar._sw, ind = bar._ind, on = $(sel, bar);
+    // (not isConnected: a bar removed from the page would move its mark forever)
+    if (ind.parentNode !== bar) bar.prepend(ind);
+    if (!on) { ind.style.opacity = '0'; bar._on = null; return; }
+    // A hidden bar is measured again when it shows, and the mark appears in place.
+    if (!on.offsetWidth) { bar._on = null; return; }
+    const x = on.offsetLeft, y = line ? on.offsetTop + on.offsetHeight - 1 : on.offsetTop, w = on.offsetWidth, h = line ? 1 : on.offsetHeight;
+    const sig = `${x},${y},${w},${h}`;
+    if (bar._on === on && bar._sig === sig) return;
+    // Only a change of choice slides; resizes, late fonts and counts just follow.
+    const changed = bar._on !== on, slide = !reduce && !!bar._on && changed;
+    ind.classList.toggle('slide', slide);
+    ind.style.opacity = '';
+    ind.style.width = w + 'px';
+    ind.style.height = h + 'px';
+    ind.style.transform = `translate(${x}px,${y}px)`;
+    if (!line) ind.style.borderRadius = getComputedStyle(on).borderRadius;
+    bar._on = on; bar._sig = sig;
+    // Keep the choice visible in a row that scrolls sideways.
+    if (changed && bar.scrollWidth > bar.clientWidth + 1) {
+      const left = Math.min(x - 16, Math.max(bar.scrollLeft, x + w + 16 - bar.clientWidth));
+      bar.scrollTo({ left, behavior: slide ? 'smooth' : 'instant' });
+    }
   };
-  const setupBars = () => $$('.tabs:not(.fx-bar)').forEach((bar) => {
-    bar.classList.add('fx-bar');
-    const ind = document.createElement('i'); ind.className = 'ind'; ind.setAttribute('aria-hidden', 'true');
-    bar._ind = ind; bar.append(ind);
-    const upd = () => placeInd(bar);
-    new ResizeObserver(upd).observe(bar);
-    new MutationObserver(upd).observe(bar, { attributes: true, attributeFilter: ['class'], subtree: true });
+  const setupSwitchers = () => SWITCHERS.forEach(([bar, sel, shape, cls]) => $$(bar + ':not(.fx-sw)').forEach((el) => {
+    el.classList.add('fx-sw');
+    const ind = document.createElement('i'); ind.className = 'sw-ind ' + cls; ind.setAttribute('aria-hidden', 'true');
+    el._sw = [sel, shape === 'line']; el._ind = ind; el.prepend(ind);
+    const upd = () => place(el);
+    new ResizeObserver(upd).observe(el);
+    new MutationObserver(upd).observe(el, { attributes: true, attributeFilter: ['class', 'aria-pressed', 'hidden'], childList: true, subtree: true });
     document.fonts && document.fonts.ready.then(upd);
     upd();
-  });
-  // ---- segmented controls: a glass thumb that slides to the pressed button and lifts while it travels ----
-  const placeThumb = (seg) => {
-    const on = $('button[aria-pressed="true"]', seg), thumb = seg._thumb;
-    if (!on || !on.offsetWidth) return;
-    const to = `translateX(${on.offsetLeft}px)`;
-    if (thumb._ready && !reduce && thumb.style.transform !== to) thumb.animate([{ scale: '1' }, { scale: '1.08 1.16', offset: .4 }, { scale: '1' }], { duration: 420, easing: 'ease-out' });
-    thumb.style.width = on.offsetWidth + 'px';
-    thumb.style.transform = to;
-    if (!thumb._ready) requestAnimationFrame(() => requestAnimationFrame(() => { thumb._ready = 1; seg.classList.add('ready'); }));
+  }));
+
+  // ---- switched content: the old view leaves, the new one arrives ----
+  const css = getComputedStyle(root);
+  const EASE = css.getPropertyValue('--ease').trim() || 'ease';
+  const MOVE = (parseFloat(css.getPropertyValue('--move')) || .3) * 1000;
+  let quiet = false;
+  // key: what identifies the switcher. els: what changes. render: swaps the content.
+  // A second choice made while leaving replaces the first; only the latest is drawn.
+  window.swapView = (key, els, render) => {
+    if (reduce || !key) return render();
+    const pick = () => [].concat(typeof els === 'function' ? els() : els).filter((el) => el && el.offsetParent);
+    const my = key._turn = (key._turn || 0) + 1;
+    const out = key._out || (key._out = pick().map((el) => el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: MOVE / 3, easing: 'ease-in', fill: 'forwards' })));
+    Promise.all(out.map((a) => a.finished)).then(() => {
+      if (my !== key._turn) return;
+      key._out = null;
+      // The whole block fades in as one, so its rows skip the scroll reveal.
+      quiet = true;
+      render();
+      out.forEach((a) => a.cancel());
+      pick().forEach((el) => el.animate([{ opacity: 0, translate: '0 6px' }, { opacity: 1, translate: '0 0' }], { duration: MOVE, easing: EASE }));
+      setTimeout(() => { quiet = false; });
+    }).catch(() => { key._out = null; render(); });
   };
-  const setupSegs = () => $$('.seg:not(.fx-seg)').forEach((seg) => {
-    seg.classList.add('fx-seg');
-    const thumb = document.createElement('i'); thumb.className = 'thumb'; thumb.setAttribute('aria-hidden', 'true');
-    seg._thumb = thumb; seg.prepend(thumb);
-    const upd = () => placeThumb(seg);
-    new ResizeObserver(upd).observe(seg);
-    new MutationObserver(upd).observe(seg, { attributes: true, attributeFilter: ['aria-pressed'], subtree: true });
-    document.fonts && document.fonts.ready.then(upd);
-    upd();
-  });
-  const nav = () => document.body.classList.add('fx-nav');
-  document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('.ptabs a')) nav(); }, true);
-  addEventListener('popstate', nav);
 
   // ---- reveal-on-scroll, count-up, bar growth ----
   const REVEAL = '.stat,.heatcard,.search,section.blk>h2,.two>div,.card,.repo,.item,.empty,.crumbs a.ic,.rhead,.md';
@@ -119,10 +145,9 @@
   const seen = new WeakSet(), heatDone = new WeakSet();
   const watch = (el, k) => { if (seen.has(el)) return; seen.add(el); el._fx = k; if (k === 'rv') el.classList.add('rv'); io.observe(el); };
   const scan = () => {
-    setupBars();
-    setupSegs();
+    setupSwitchers();
     if (reduce) return;
-    $$(REVEAL).forEach((el) => watch(el, 'rv'));
+    $$(REVEAL).forEach((el) => (quiet ? seen.add(el) : watch(el, 'rv')));
     $$('.bars,.stack').forEach((el) => {
       if (!seen.has(el)) { [...el.children].forEach((c, i) => c.style.setProperty('--i', i)); watch(el, 'go'); }
     });

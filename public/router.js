@@ -106,6 +106,11 @@
       await api(dataUrl(u, doc)).catch(() => {});
       if (t !== token) return;
     }
+    if (shared && window.swapView && !reduce) {
+      const gone = [...document.querySelectorAll('main.wrap .profile, main.wrap #app > :not(.ptabs)')].filter((el) => el.offsetParent);
+      await Promise.all(gone.map((el) => el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 100, easing: 'ease-in', fill: 'forwards' }).finished)).catch(() => {});
+      if (t !== token) return;
+    }
     if (push) history.pushState(null, '', url);
     window.SPA_PAGE = null;
     syncHead(doc);
@@ -144,7 +149,7 @@
     if (same(u)) return;
     const pg = window.SPA_PAGE;
     restoring++;
-    if (pg && pg.owns(u.pathname)) { token++; document.body.classList.add('fx-nav'); pg.nav(u.pathname + u.search + u.hash); return; }
+    if (pg && pg.owns(u.pathname)) { token++; pg.nav(u.pathname + u.search + u.hash); return; }
     // Mark the chosen account right away; its data may still be on the way.
     const crumb = e.target.closest('#crumbs a');
     if (crumb) crumb.parentNode.querySelectorAll('a').forEach((a) => a.classList.toggle('on', a === crumb));

@@ -18,7 +18,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#141414">
 <link rel="stylesheet" href="/fonts/fonts.css?v=20261223">
-<link rel="stylesheet" href="/style.css?v=20261223tz4">
+<link rel="stylesheet" href="/style.css?v=20261223sw1">
 </head>
 <body class="loading">
 <div id="tip"></div>
@@ -56,7 +56,7 @@
   <p class="foot2" id="foot"></p>
 </main>
 <script src="/routes.js?v=20261223r"></script>
-<script src="/common.js?v=20261223tz4"></script>
+<script src="/common.js?v=20261223sw1"></script>
 <script type="text/page">
 const n = (v) => Number(v || 0).toLocaleString('en-US');
 const plural = (v, one, many) => `${n(v)} ${v === 1 ? one : many}`;
@@ -131,17 +131,23 @@ const show = (k, saved) => {
     a.classList.toggle('on', on);
     if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
-  Object.keys(views).forEach((x) => { pane(x).hidden = x !== k; });
-  if (v.data || v.busy) document.body.classList.remove('loading');
-  render(k);
-  load(k);
-  foot();
+  const bar = document.querySelector('main.wrap #ptabs');
+  const draw = () => {
+    Object.keys(views).forEach((x) => { pane(x).hidden = x !== k; });
+    if (v.data || v.busy) document.body.classList.remove('loading');
+    render(k);
+    load(k);
+    foot();
+  };
+  // The first view is drawn at once; a change of tab leaves and arrives.
+  const move = bar && window.swapView && (bar._out || Object.keys(views).some((x) => x !== k && !pane(x).hidden));
+  if (move) swapView(bar, () => Object.keys(views).map(pane), draw); else draw();
   save();
 };
 
 document.querySelector('main.wrap').onclick = (e) => {
   const scope = e.target.closest('.seg button'), more = e.target.closest('.more'), v = views[cur];
-  if (scope) { v.scope = scope.dataset.s; v.shown = STEP; render(cur); save(); }
+  if (scope) { const k = cur; v.scope = scope.dataset.s; v.shown = STEP; scope.parentElement.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b === scope))); swapView(scope.parentElement, [q(k, '.ct-sum'), q(k, '.sb-list'), q(k, '.ct-state'), q(k, '.sb-more')], () => render(k)); save(); }
   else if (more && more.dataset.retry !== undefined) { q(cur, '.ct-state').innerHTML = ''; load(cur); }
   else if (more) {
     const at = v.shown;
@@ -154,8 +160,8 @@ window.SPA_PAGE = { owns: (p) => !!ROUTES.viewOf(p), nav: (u) => { history.pushS
 addEventListener('popstate', () => { const k = ROUTES.viewOf(location.pathname); if (k && pane(k)) show(k, history.state); });
 show(cur, history.state);
 </script>
-<script src="/router.js?v=20261223v"></script>
-<script src="/fx.js?v=20261223tz4"></script>
+<script src="/router.js?v=20261223sw1"></script>
+<script src="/fx.js?v=20261223sw1"></script>
 <script src="/fx2.js?v=20261223h"></script>
 </body>
 </html>

@@ -20,7 +20,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#141414">
 <link rel="stylesheet" href="/fonts/fonts.css?v=20261223">
-<link rel="stylesheet" href="/style.css?v=20261223tz4">
+<link rel="stylesheet" href="/style.css?v=20261223sw1">
 </head>
 <body class="loading">
 <div class="banner"><canvas id="bn"></canvas></div>
@@ -110,19 +110,22 @@
 </main>
 
 <script src="/routes.js?v=20261223r"></script>
-<script src="/common.js?v=20261223tz4"></script>
+<script src="/common.js?v=20261223sw1"></script>
 <script type="text/page">
 let repos = [];
 
 const PANES = ['overview', 'work', 'activity', 'repos', 'gists', 'sourcebin'];
 const paneFromPath = () => { const p = location.pathname.replace(/\//g, ''); return PANES.includes(p) ? p : 'overview'; };
-function showPane(p){
+function showPane(p, move){
   keepScroll($('app'));
   document.querySelectorAll('#ptabs a').forEach(a => { const on = a.dataset.p === p; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
-  document.querySelectorAll('.pane').forEach(el => { el.hidden = el.dataset.p !== p; });
-  if (p === 'overview' && typeof heatData !== 'undefined' && heatData) drawHeat(heatData.days, heatData.total, heatData.rolling);
+  const draw = () => {
+    document.querySelectorAll('.pane').forEach(el => { el.hidden = el.dataset.p !== p; });
+    if (p === 'overview' && typeof heatData !== 'undefined' && heatData) drawHeat(heatData.days, heatData.total, heatData.rolling);
+  };
+  if (move && window.swapView) swapView($('ptabs'), () => [...document.querySelectorAll('.pane')], draw); else draw();
 }
-addEventListener('popstate', () => showPane(paneFromPath()));
+addEventListener('popstate', () => showPane(paneFromPath(), true));
 // ---- render ----
 let S = null;
 const delta = (cur, prev, label) => {
@@ -193,14 +196,16 @@ $('heat').addEventListener('mouseleave', () => { tip.style.opacity = 0; });
 function drawYears(){
   const y = new Date().getFullYear();
   const opts = Array.from({ length: 6 }, (_, i) => [String(y - i), String(y - i)]);
-  $('years').innerHTML = opts.map(([v, l]) => `<button data-y="${v}" class="${v === heatYear ? 'on' : ''}">${l}</button>`).join('');
+  const box = $('years');
+  if (box.querySelectorAll('button').length !== opts.length) box.innerHTML = opts.map(([v, l]) => `<button type="button" data-y="${v}">${l}</button>`).join('');
+  box.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.y === heatYear)));
 }
 $('years').addEventListener('click', async (e) => {
   const b = e.target.closest('button'); if (!b) return;
   heatYear = b.dataset.y; drawYears();
   const pick = heatYear;
   $('heat').setAttribute('aria-busy', 'true');
-  try { const y = await api('/api/year?y=' + pick); if (heatYear === pick) drawHeat(y.days, y.total, false); }
+  try { const y = await api('/api/year?y=' + pick); if (heatYear === pick) swapView($('years'), [document.querySelector('.heat-title'), $('heat')], () => drawHeat(y.days, y.total, false)); }
   catch { if (heatYear === pick) $('yeartotal').textContent = `Failed to load ${pick}. Press the year again to retry`; }
   if (heatYear === pick) $('heat').removeAttribute('aria-busy');
 });
@@ -224,7 +229,9 @@ function drawOpen(k, page){
     + (pages > 1 ? `<div class="pager"><button data-d="-1"${openPage === 0 ? ' disabled' : ''}>Prev</button><span>${openPage + 1} / ${pages} · ${o.total} total</span><button data-d="1"${openPage >= pages - 1 ? ' disabled' : ''}>Next</button></div>` : '') : '<div class="empty">Nothing here</div>';
 }
 $('openlist').addEventListener('click', (e) => {
-  const b = e.target.closest('.pager button'); if (b && !b.disabled) drawOpen(openKey, openPage + Number(b.dataset.d));
+  const b = e.target.closest('.pager button'); if (!b || b.disabled) return;
+  openPage += Number(b.dataset.d);
+  swapView($('tabs'), [$('openlist')], () => drawOpen(openKey, openPage));
 });
 
 function render(s){
@@ -325,8 +332,12 @@ async function load(){
   $('app').removeAttribute('aria-busy');
 }
 $('period').onchange = load;
-$('repo').onchange = drawStats;
-$('tabs').onclick = (e) => e.target.dataset.k && drawOpen(e.target.dataset.k);
+$('repo').onchange = () => swapView($('repo'), [$('stats')], drawStats);
+$('tabs').onclick = (e) => {
+  const b = e.target.closest('button'); if (!b || b.classList.contains('on')) return;
+  document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x === b));
+  swapView($('tabs'), [$('openlist')], () => drawOpen(b.dataset.k));
+};
 $('q').oninput = drawRepos;
 // ---- SourceBin tab (public bins from /api/bins) ----
 let bins = [], binShown = 20;
@@ -350,10 +361,10 @@ async function loadBins(){
 loadBins();
 
 load();
-window.SPA_PAGE = { owns: (p) => /^\/(overview|work|activity|repos|gists|sourcebin)?\/?$/.test(p), nav: (u) => { history.pushState(null, '', u); showPane(paneFromPath()); } };
+window.SPA_PAGE = { owns: (p) => /^\/(overview|work|activity|repos|gists|sourcebin)?\/?$/.test(p), nav: (u) => { history.pushState(null, '', u); showPane(paneFromPath(), true); } };
 </script>
-<script src="/router.js?v=20261223v"></script>
-<script src="/fx.js?v=20261223tz4"></script>
+<script src="/router.js?v=20261223sw1"></script>
+<script src="/fx.js?v=20261223sw1"></script>
 <script src="/fx2.js?v=20261223h"></script>
 </body>
 </html>
