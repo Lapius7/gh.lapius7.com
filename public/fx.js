@@ -134,7 +134,7 @@
     }
   };
   new MutationObserver((ms) => {
-    if (ms.some((m) => { const t = m.target.nodeType === 1 ? m.target : m.target.parentElement; return !(t && t.closest('#tip,#cmdk,.num')); })) scan();
+    if (ms.some((m) => { const t = m.target.nodeType === 1 ? m.target : m.target.parentElement; return !(t && t.closest('#tip,#cmdk,.num,.tz,#tzp')); })) scan();
   }).observe(document.body, { childList: true, subtree: true });
   scan();
 
