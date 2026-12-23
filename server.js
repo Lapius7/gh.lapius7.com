@@ -338,7 +338,7 @@ const getGist = (id) => cached('gist:' + id, TTL, async () => {
 });
 
 
-// ---- /contribution: public repositories by others with the user's commits ----
+// ---- /contributions: public repositories by others with the user's commits ----
 const buildContrib = require('./contrib')({ gql, rest, login: GH_USER, cached });
 // A list cached before this rule may still hold repositories without commits, so it is applied on the way out too.
 const getContrib = () => cached('contrib3', 6 * TTL, buildContrib).then((v) => ({

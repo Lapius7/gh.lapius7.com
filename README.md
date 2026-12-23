@@ -6,7 +6,7 @@ Source code of [gh.lapius7.com](https://gh.lapius7.com), a small dashboard for G
 
 A dependency-free Node.js server serves static pages and a cached JSON API built on the GitHub GraphQL API. This repository is published for reference and is not meant to be self-hosted.
 
-[/contribution](https://gh.lapius7.com/contribution) lists public repositories owned by others whose default branch has a commit that originates from me, as author or co-author. A pull request or issue alone does not add a repository, and history imported from another repository does not count.
+[/contributions](https://gh.lapius7.com/contributions) lists public repositories owned by others whose default branch has a commit that originates from me, as author or co-author. A pull request or issue alone does not add a repository, and history imported from another repository does not count.
 
 [/pulls](https://gh.lapius7.com/pulls) and [/issues](https://gh.lapius7.com/issues) list the pull requests and issues I opened in public repositories, newest first, and can be narrowed to my own repositories (including the ohatwikeeper organization) or other people's. The three pages share a row of tabs.
 

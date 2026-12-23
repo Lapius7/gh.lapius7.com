@@ -5,9 +5,9 @@
     // The prefix the two lists once shared; on its own it still leads to the pull requests.
     push: '/push',
     // Earlier addresses, redirected to the view they named.
-    old: { '/push/pulls': 'pr', '/push/issues': 'issue', '/push/pr': 'pr', '/push/issue': 'issue' },
+    old: { '/contribution': 'contribution', '/push/pulls': 'pr', '/push/issues': 'issue', '/push/pr': 'pr', '/push/issue': 'issue' },
     views: {
-      contribution: { path: '/contribution', name: 'Contributions', desc: 'Public repositories by others with commits by Lapius7 on the default branch' },
+      contribution: { path: '/contributions', name: 'Contributions', desc: 'Public repositories by others with commits by Lapius7 on the default branch' },
       pr: { path: '/pulls', name: 'Pull requests', desc: 'Pull requests Lapius7 opened in public repositories' },
       issue: { path: '/issues', name: 'Issues', desc: 'Issues Lapius7 opened in public repositories' },
     },

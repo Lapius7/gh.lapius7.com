@@ -58,7 +58,7 @@
   </div>
   <div class="err" id="err" hidden>Repository not found</div>
 </main>
-<script src="/routes.js?v=20261223q"></script>
+<script src="/routes.js?v=20261223r"></script>
 <script src="/common.js?v=20261223u"></script>
 <script type="text/page">
 (async () => {
@@ -143,7 +143,7 @@
     const FULL = !d.base.startsWith('/repos/');
     if (FULL) {
       const back = document.querySelector('.back'), org = d.base.startsWith('/org/');
-      back.href = org ? '/org/' + d.owner : '/contribution'; back.textContent = '← ' + (org ? d.owner : 'Contributions');
+      back.href = org ? '/org/' + d.owner : ROUTES.views.contribution.path; back.textContent = '← ' + (org ? d.owner : 'Contributions');
     }
     if (d.involve) $('why').innerHTML = involvedRows(d);
     $('why').hidden = !d.involve;

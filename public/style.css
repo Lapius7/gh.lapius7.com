@@ -530,7 +530,7 @@ a.th-par:hover{text-decoration:underline}
 #gtabs{margin:14px 0 0}
 .gview .viewer{margin-top:12px}
 
-/* ---- /contribution, /pulls, /issues ---- */
+/* ---- /contributions, /pulls, /issues ---- */
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .ct{padding-bottom:8px}
 .ct-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;min-height:28px;margin-bottom:14px}
