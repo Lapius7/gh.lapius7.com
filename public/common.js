@@ -172,15 +172,17 @@ const banner = (() => {
       const days = Math.floor((ms + off * 60000) / 864e5) - Math.floor((ms + TZ.offsetAt('', ms) * 60000) / 864e5);
       const hm = d.toISOString().slice(11, 16);
       // The name, abbreviation and UTC label belong to the destination; time, phase and date flow towards it.
-      const narrow = innerWidth <= 640, k = (p ? p.z + p.n : '') + to + narrow;
+      const narrow = innerWidth <= 640, k = (p ? p.z + p.n : '') + to + innerWidth;
       if (k !== key) { key = k; const a = narrow ? '' : abbr(p && p.z); head = [p && p.n, a, TZ.utc(to)].filter(Boolean).join(' · '); }
       const text = failed ? 'Couldn’t load. Try again' : head + ' · ' + ph.name + (p && days ? ' · ' + (days > 0 ? '+' : '−') + Math.abs(days) + 'd' : '');
       if (time.textContent !== hm) time.textContent = hm;
       if (info.textContent !== text) info.textContent = text;
+      // On narrow screens the city gives way, so the offset and the phase of day stay readable.
+      if (narrow && p && p.n && info.scrollWidth > info.clientWidth) info.textContent = text.slice(p.n.length + 3);
       if (dot.dataset.p !== ph.name) dot.dataset.p = ph.name;
       if (!TZ.moving()) el.setAttribute('aria-label', `${hm} ${head}, ${ph.name}. Change time zone`);
     };
-    TZ.on(paint); paint(); matchMedia('(max-width: 640px)').addEventListener('change', paint);
+    TZ.on(paint); paint(); new ResizeObserver(paint).observe(el); matchMedia('(max-width: 640px)').addEventListener('change', paint);
     const script = (src) => new Promise((ok, no) => { const t = document.createElement('script'); t.src = src; t.onload = ok; t.onerror = () => { t.remove(); no(); }; document.head.append(t); });
     let loading = null;
     const load = () => loading || (loading = script('/tz-data.js?v=20261223tz').then(() => script('/tzpick.js?v=20261223tz')).catch((e) => { loading = null; throw e; }));
