@@ -17,7 +17,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#141414">
 <link rel="stylesheet" href="/fonts/fonts.css?v=20261223">
-<link rel="stylesheet" href="/style.css?v=20261223tz">
+<link rel="stylesheet" href="/style.css?v=20261223tz2">
 <style>
 .profile img.sq{border-radius:14px}
 .stats.s2{margin-top:0}
@@ -66,7 +66,7 @@
   <p class="foot2" id="foot"></p>
 </main>
 <script src="/routes.js?v=20261223r"></script>
-<script src="/common.js?v=20261223tz"></script>
+<script src="/common.js?v=20261223tz2"></script>
 <script type="text/page">
 let repos = [];
 const stack = (parts) => { const t = parts.reduce((s,p) => s + p.v, 0) || 1;
@@ -166,7 +166,7 @@ load();
 window.SPA_PAGE = { owns: (p) => p.split('/')[2] === orgName && /^\/org\/[^/]+(\/(overview|work|activity|repos))?\/?$/.test(p), nav: (u) => { history.pushState(null, '', u); showPane(paneFromPath()); } };
 </script>
 <script src="/router.js?v=20261223v"></script>
-<script src="/fx.js?v=20261223tz"></script>
+<script src="/fx.js?v=20261223tz2"></script>
 <script src="/fx2.js?v=20261223h"></script>
 </body>
 </html>

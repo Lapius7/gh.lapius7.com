@@ -525,6 +525,9 @@ a.th-par:hover{text-decoration:underline}
 .banner .tz svg{flex:none;width:10px;height:6px;margin-left:6px;fill:none;stroke:currentColor;stroke-width:1.5;transition:rotate .2s}
 .banner .tz[aria-expanded="true"] svg{rotate:180deg}
 .banner .tz[aria-busy="true"]{cursor:progress}
+.banner .tz[aria-busy="true"] .tz-dot{animation:tz-busy .5s ease-in-out infinite alternate}
+@keyframes tz-busy{to{opacity:.2;scale:.6}}
+@media (prefers-reduced-motion:reduce){.banner .tz[aria-busy="true"] .tz-dot{animation:none;opacity:.4}}
 @media (max-width:640px){.banner .tz{max-width:calc(100% - 132px)}.kbtn kbd{display:none}}
 @media (hover:hover){.banner .tz:hover{background:color-mix(in srgb,var(--panel) 88%,transparent);border-color:var(--muted);color:var(--text)}}
 .banner .tz:active{scale:.96}

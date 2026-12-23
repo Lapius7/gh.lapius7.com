@@ -183,10 +183,12 @@ const banner = (() => {
       if (!TZ.moving()) el.setAttribute('aria-label', `${hm} ${head}, ${ph.name}. Change time zone`);
     };
     TZ.on(paint); paint(); new ResizeObserver(paint).observe(el); matchMedia('(max-width: 640px)').addEventListener('change', paint);
-    const script = (src) => new Promise((ok, no) => { const t = document.createElement('script'); t.src = src; t.onload = ok; t.onerror = () => { t.remove(); no(); }; document.head.append(t); });
+    const script = (src) => new Promise((ok, no) => { const t = document.createElement('script'); t.src = src; t.async = false; t.onload = ok; t.onerror = () => { t.remove(); no(); }; document.head.append(t); });
     let loading = null;
-    const load = () => loading || (loading = script('/tz-data.js?v=20261223tz').then(() => script('/tzpick.js?v=20261223tz')).catch((e) => { loading = null; throw e; }));
+    const load = () => loading || (loading = Promise.all([script('/tz-data.js?v=20261223tz2'), script('/tzpick.js?v=20261223tz2')]).catch((e) => { loading = null; throw e; }));
     ['pointerenter', 'focus', 'touchstart'].forEach((t) => el.addEventListener(t, () => load().catch(() => {}), { passive: true }));
+    // Fetched while the page is idle, so the first click opens without waiting.
+    (window.requestIdleCallback || ((f) => setTimeout(f, 1200)))(() => load().catch(() => {}));
     el.onclick = () => { el.setAttribute('aria-busy', 'true'); load().then(() => { failed = false; paint(); window.tzPicker(el); }, () => { failed = true; paint(); }).finally(() => el.removeAttribute('aria-busy')); };
   };
   const WAKE_R = 5, DECAY = 0.95;
