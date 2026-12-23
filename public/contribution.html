@@ -18,7 +18,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#141414">
 <link rel="stylesheet" href="/fonts/fonts.css?v=20261223">
-<link rel="stylesheet" href="/style.css?v=20261223r">
+<link rel="stylesheet" href="/style.css?v=20261223s">
 </head>
 <body class="loading">
 <div id="tip"></div>
@@ -34,7 +34,7 @@
   </section>
   <p class="foot2" id="foot"></p>
 </main>
-<script src="/common.js?v=20261223r"></script>
+<script src="/common.js?v=20261223s"></script>
 <script type="text/page">
 const n = (v) => Number(v || 0).toLocaleString('en-US');
 const plural = (v, one, many) => `${n(v)} ${v === 1 ? one : many}`;
@@ -45,7 +45,7 @@ const tally = (r) => {
   const [main, ...more] = [[r.prs, 'PR', 'PRs'], [r.issues, 'issue', 'issues']].filter((x) => x[0]);
   return `<b>${n(main[0])}</b><span>${main[0] === 1 ? main[1] : main[2]}</span>${more.map((x) => `<span>${plural(...x)}</span>`).join('')}`;
 };
-const row = (r) => `<a class="ir" ${repoAttr(r.url, orgs)}><img class="lav ct-av" src="${esc(r.avatar)}" alt="" width="36" height="36" loading="lazy"><div class="ib"><div class="it">${esc(r.repo)}</div>${r.description ? `<div class="is">${esc(r.description)}</div>` : ''}<div class="ct-meta">${r.lang ? `<span><i class="dot" style="background:${esc(r.lang.color || '#888')}"></i>${esc(r.lang.name)}</span>` : ''}${r.stars ? `<span>★ ${n(r.stars)}</span>` : ''}<span>Last ${r.commits ? 'commit' : 'activity'} ${esc(ago(r.commits ? r.lastCommitAt : r.lastAt))}</span></div></div><div class="ct-n">${tally(r)}</div></a>`;
+const row = (r) => `<a class="ir" ${repoAttr(r.url, orgs)}><img class="lav ct-av" src="${esc(r.avatar)}" alt="" width="36" height="36" loading="lazy"><div class="ib"><div class="it">${esc(r.repo)}${kinds(r)}</div>${forkedFrom(r)}${r.description ? `<div class="is">${esc(r.description)}</div>` : ''}<div class="ct-meta">${r.lang ? `<span><i class="dot" style="background:${esc(r.lang.color || '#888')}"></i>${esc(r.lang.name)}</span>` : ''}${r.stars ? `<span>★ ${n(r.stars)}</span>` : ''}<span>Last ${r.commits ? 'commit' : 'activity'} ${esc(ago(r.commits ? r.lastCommitAt : r.lastAt))}</span></div></div><div class="ct-n">${tally(r)}</div></a>`;
 const load = async () => {
   document.body.classList.add('loading');
   $('ctstate').innerHTML = '';
@@ -67,8 +67,8 @@ $('ctstate').onclick = (e) => { if (e.target.closest('.more')) load(); };
 load();
 window.SPA_PAGE = null;
 </script>
-<script src="/router.js?v=20261223r"></script>
-<script src="/fx.js?v=20261223r"></script>
+<script src="/router.js?v=20261223s"></script>
+<script src="/fx.js?v=20261223s"></script>
 <script src="/fx2.js?v=20261223h"></script>
 </body>
 </html>

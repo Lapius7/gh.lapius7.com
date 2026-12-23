@@ -41,7 +41,11 @@ select{background:var(--panel);color:var(--text);border:1px solid var(--line);bo
 .repos h2{margin-bottom:12px}
 .repo{display:flex;justify-content:space-between;gap:16px;padding:12px 0;border-top:1px solid var(--line);text-decoration:none;color:inherit}
 .repo:hover .rn{text-decoration:underline}
-.rn{font-weight:500}.rd{color:var(--muted);font-size:12px;margin-top:2px}
+.rn{font-weight:500}
+.kind{display:inline-block;width:14px;height:14px;margin-left:6px;vertical-align:-2px;color:var(--muted)}.kind+.kind{margin-left:4px}.kind svg{display:block;width:100%;height:100%;fill:currentColor}
+h1 .kind{width:20px;height:20px;margin-left:8px;vertical-align:0}
+.kfrom{color:var(--muted);font-size:12px;line-height:18px;margin-top:2px;overflow-wrap:anywhere}.kfrom a{color:inherit}
+.rd{color:var(--muted);font-size:12px;margin-top:2px}
 .rm{color:var(--muted);font-size:12px;white-space:nowrap;text-align:right}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px}
 .foot2{color:var(--muted);font-size:11px;margin:32px 0 48px;text-align:center}

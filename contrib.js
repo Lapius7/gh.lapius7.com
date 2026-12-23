@@ -156,7 +156,7 @@ module.exports = ({ gql, rest, login, cached, pace = 2500, sleep = (ms) => new P
     const repos = [], all = [...ids];
     for (let i = 0; i < all.length; i += 20) {
       const d = await gql(`query($ids:[ID!]!,$u:ID!){ nodes(ids:$ids){ ... on Repository {
-        id nameWithOwner url description isPrivate stargazerCount createdAt owner { id login avatarUrl(size:80) } primaryLanguage { name color }
+        id nameWithOwner url description isPrivate stargazerCount createdAt isFork isArchived isTemplate parent { nameWithOwner isPrivate } owner { id login avatarUrl(size:80) } primaryLanguage { name color }
         defaultBranchRef { target { ... on Commit { history(first:100, author:{id:$u}){ ${HISTORY} } } } } } } }`,
       { ids: all.slice(i, i + 20), u: u.id }, { partial: true });
       repos.push(...d.nodes.filter((r) => r && r.isPrivate === false && !own(r.owner.login)));
@@ -198,7 +198,8 @@ module.exports = ({ gql, rest, login, cached, pace = 2500, sleep = (ms) => new P
       const commitAt = dates.reduce((a, b) => (b > a ? b : a), '');
       items.push({
         repo: r.nameWithOwner, url: r.url, description: r.description || '', avatar: r.owner.avatarUrl, stars: r.stargazerCount,
-        lang: r.primaryLanguage, commits, prs: act.prs, issues: act.issues, lastCommitAt: commitAt, lastAt: commitAt > act.lastAt ? commitAt : act.lastAt,
+        lang: r.primaryLanguage, isFork: r.isFork, isArchived: r.isArchived, isTemplate: r.isTemplate,
+        parent: r.parent && !r.parent.isPrivate ? r.parent.nameWithOwner : null, commits, prs: act.prs, issues: act.issues, lastCommitAt: commitAt, lastAt: commitAt > act.lastAt ? commitAt : act.lastAt,
       });
     }
     items.sort((a, b) => b.lastAt.localeCompare(a.lastAt) || b.commits - a.commits);

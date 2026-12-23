@@ -17,7 +17,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#141414">
 <link rel="stylesheet" href="/fonts/fonts.css?v=20261223">
-<link rel="stylesheet" href="/style.css?v=20261223r">
+<link rel="stylesheet" href="/style.css?v=20261223s">
 <style>
 .profile img.sq{border-radius:14px}
 .stats.s2{margin-top:0}
@@ -65,7 +65,7 @@
   </section>
   <p class="foot2" id="foot"></p>
 </main>
-<script src="/common.js?v=20261223r"></script>
+<script src="/common.js?v=20261223s"></script>
 <script type="text/page">
 let repos = [];
 const stack = (parts) => { const t = parts.reduce((s,p) => s + p.v, 0) || 1;
@@ -78,7 +78,7 @@ function drawRepos(){
   const list = repos.filter(r => !q || (r.name + ' ' + (r.description||'')).toLowerCase().includes(q));
   $('repocount').textContent = `${list.length} / ${repos.length}`;
   $('repos').innerHTML = list.map(r => `<a class="repo" ${repoAttr(r.url, S.orgNames)}>
-    <div><div class="rn">${esc(r.name)}</div><div class="rd">${esc(r.description || '')}</div></div>
+    <div><div class="rn">${esc(r.name)}${kinds(r)}</div>${forkedFrom(r)}<div class="rd">${esc(r.description || '')}</div></div>
     <div class="rm">${r.primaryLanguage ? `<span class="dot" style="background:${esc(r.primaryLanguage.color||'#888')}"></span>${esc(r.primaryLanguage.name)}` : ''}${r.stargazerCount ? ` · ★ ${r.stargazerCount}` : ''}<br>${new Date(r.pushedAt).toLocaleDateString()}</div></a>`).join('')
     || '<div class="rd" style="padding:12px 0">No match</div>';
 }
@@ -121,7 +121,7 @@ function render(s){
 
   drawOpen('prs');
   $('pinnedblk').hidden = !s.pinned.length;
-  $('pinned').innerHTML = s.pinned.map(r => `<a class="card" ${repoAttr(r.url, s.orgNames)}><div class="rn">${esc(r.name)}</div><div class="rd">${esc(r.description || '')}</div><div class="rd" style="margin-top:8px">${r.primaryLanguage ? `<span class="dot" style="background:${esc(r.primaryLanguage.color||'#888')}"></span>${esc(r.primaryLanguage.name)} · ` : ''}★ ${r.stargazerCount} · ⑂ ${r.forkCount}</div></a>`).join('');
+  $('pinned').innerHTML = s.pinned.map(r => `<a class="card" ${repoAttr(r.url, s.orgNames)}><div class="rn">${esc(r.name)}${kinds(r)}</div>${forkedFrom(r)}<div class="rd">${esc(r.description || '')}</div><div class="rd" style="margin-top:8px">${r.primaryLanguage ? `<span class="dot" style="background:${esc(r.primaryLanguage.color||'#888')}"></span>${esc(r.primaryLanguage.name)} · ` : ''}★ ${r.stargazerCount} · ⑂ ${r.forkCount}</div></a>`).join('');
 
   $('events').innerHTML = s.events.map(e => `<a class="item" ${repoAttr(e.url, s.orgNames)}><div><div class="t">${esc(e.text)}</div><div class="s">${esc(e.actor)}${e.detail ? ' · ' + esc(e.detail) : ''}</div></div><div class="r">${ago(e.at)}</div></a>`).join('') || '<div class="empty">No recent public activity</div>';
   $('runs').innerHTML = s.runs.map(r => { const st = r.status !== 'completed' ? ['run','● running'] : r.conclusion === 'success' ? ['ok','✓ success'] : ['bad','✕ ' + (r.conclusion || 'failed')];
@@ -164,8 +164,8 @@ async function load(){
 load();
 window.SPA_PAGE = { owns: (p) => p.split('/')[2] === orgName && /^\/org\/[^/]+(\/(overview|work|activity|repos))?\/?$/.test(p), nav: (u) => { history.pushState(null, '', u); showPane(paneFromPath()); } };
 </script>
-<script src="/router.js?v=20261223r"></script>
-<script src="/fx.js?v=20261223r"></script>
+<script src="/router.js?v=20261223s"></script>
+<script src="/fx.js?v=20261223s"></script>
 <script src="/fx2.js?v=20261223h"></script>
 </body>
 </html>

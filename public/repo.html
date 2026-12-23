@@ -20,7 +20,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#141414">
 <link rel="stylesheet" href="/fonts/fonts.css?v=20261223">
-<link rel="stylesheet" href="/style.css?v=20261223r">
+<link rel="stylesheet" href="/style.css?v=20261223s">
 </head>
 <body class="loading">
 <div class="banner"><canvas id="bn"></canvas></div>
@@ -31,6 +31,7 @@
     <a class="back" href="/repos">← Repositories</a>
     <header class="rhead">
       <h1 id="rname"></h1>
+      <p class="kfrom" id="rfork" hidden></p>
       <p class="rdesc" id="rdesc"></p>
       <dl class="why" id="why" aria-label="Why this repository is here" hidden></dl>
       <div class="chips" id="chips"></div>
@@ -57,7 +58,7 @@
   </div>
   <div class="err" id="err" hidden>Repository not found</div>
 </main>
-<script src="/common.js?v=20261223r"></script>
+<script src="/common.js?v=20261223s"></script>
 <script type="text/page">
 (async () => {
   // Why a repository owned by someone else is on this site: one row per kind of involvement.
@@ -83,7 +84,10 @@
   const p = location.pathname.replace(/^\/org\/([^/]+)\/repos\//, '$1/').replace(/^\/(?:other-)?repos\//, '').split('/').filter(Boolean);
   try {
     const d = await api('/api/repo?name=' + encodeURIComponent(p.join('/')) + (location.pathname.startsWith('/repos/') ? '' : '&full=1'));
-    $('rname').innerHTML = `<span>${esc(d.owner)}/</span>${esc(d.name)}`;
+    const kr = { ...d, isArchived: d.archived };
+    $('rname').innerHTML = `<span>${esc(d.owner)}/</span>${esc(d.name)}${kinds(kr)}`;
+    $('rfork').hidden = !(d.isFork && d.parent);
+    $('rfork').innerHTML = d.isFork && d.parent ? `forked from <a ${repoAttr('https://github.com/' + d.parent)}>${esc(d.parent)}</a>` : '';
     $('rdesc').textContent = d.description || '';
     const n = (x) => Number(x).toLocaleString();
     const base = d.base;
@@ -91,7 +95,7 @@
       d.language && `<span class="chip"><i class="dot" style="background:${esc(d.langColor || '#888')}"></i>${esc(d.language)}</span>`,
       `<a class="chip" href="${base}/stars">★ ${n(d.stars)}</a>`, `<a class="chip" href="${base}/forks">⑂ ${n(d.forks)}</a>`,
       `<a class="chip" href="${base}/issues">${n(d.issues)} issues</a>`, d.license && `<a class="chip" href="${base}/license">${esc(d.license)}</a>`,
-      d.archived && `<span class="chip">archived</span>`, `<span class="chip">updated ${ago(d.pushedAt)}</span>`,
+      `<span class="chip">updated ${ago(d.pushedAt)}</span>`,
     ].filter(Boolean).join('');
     $('topics').innerHTML = d.topics.map((t) => `<span class="topic">${esc(t)}</span>`).join('');
     $('acts').innerHTML = `<a class="btn pri" href="${esc(d.url)}" target="_blank" rel="noopener">Open on GitHub ↗</a>` +
@@ -535,8 +539,8 @@
   document.body.classList.remove('loading');
 })();
 </script>
-<script src="/router.js?v=20261223r"></script>
-<script src="/fx.js?v=20261223r"></script>
+<script src="/router.js?v=20261223s"></script>
+<script src="/fx.js?v=20261223s"></script>
 <script src="/fx2.js?v=20261223h"></script>
 </body>
 </html>

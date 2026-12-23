@@ -19,6 +19,10 @@ const { cached } = require('./cache');
 const PUBLIC = path.join(__dirname, 'public');
 const TTL = 5 * 60 * 1000;
 
+// Fork / archived / template marks shown beside repository names. A private fork source is never named.
+const KIND = 'isFork isArchived isTemplate parent { nameWithOwner isPrivate }';
+const mark = (n) => ({ ...n, parent: n.parent && !n.parent.isPrivate ? n.parent.nameWithOwner : null });
+
 const QUERY = `
 query($login:String!, $cf:DateTime!, $ct:DateTime!, $pf:DateTime!, $pt:DateTime!, $yf:DateTime!, $yt:DateTime!,
       $mCur:String!, $mPrev:String!, $qOpenPr:String!, $qReview:String!, $qIssue:String!) {
@@ -52,7 +56,7 @@ query($login:String!, $cf:DateTime!, $ct:DateTime!, $pf:DateTime!, $pt:DateTime!
   reviewReq: search(query:$qReview, type:ISSUE, first:100) { issueCount nodes { ... on PullRequest { title url createdAt repository { nameWithOwner } } ... on Issue { title url createdAt repository { nameWithOwner } } } }
   openIssues: search(query:$qIssue, type:ISSUE, first:100) { issueCount nodes { ... on PullRequest { title url createdAt repository { nameWithOwner } } ... on Issue { title url createdAt repository { nameWithOwner } } } }
 }
-fragment R on Repository { name description url stargazerCount forkCount primaryLanguage { name color } }
+fragment R on Repository { name description url stargazerCount forkCount primaryLanguage { name color } ${KIND} }
 fragment C on ContributionsCollection {
   contributionCalendar { totalContributions }
   totalPullRequestContributions totalPullRequestReviewContributions
@@ -258,12 +262,12 @@ async function buildStats(period) {
     byWeekday, byMonth,
     bestDay: best, avgPerActiveDay: active ? +(days.reduce((s, d) => s + d.count, 0) / active).toFixed(1) : 0,
     languages: top,
-    pinned: u.pinnedItems.nodes,
+    pinned: u.pinnedItems.nodes.map(mark),
     gists: u.gl.nodes.map((g) => ({
       id: g.name, url: g.url, description: g.description, pushedAt: g.pushedAt, stars: g.stargazerCount,
       files: g.files.map((f) => ({ name: f.name, lang: f.language && f.language.name, color: f.language && f.language.color })),
     })),
-    repos: u.allRepos.nodes,
+    repos: u.allRepos.nodes.map(mark),
     open: { prs: { total: data.openPrs.issueCount, items: list(data.openPrs) }, reviews: { total: data.reviewReq.issueCount, items: list(data.reviewReq) }, issues: { total: data.openIssues.issueCount, items: list(data.openIssues) } },
     events: feed, runs,
     generatedAt: now.toISOString(),
@@ -284,7 +288,7 @@ async function buildYear(y) {
   return v;
 }
 
-const getStats = (period) => cached('stats:' + period, TTL, () => buildStats(period));
+const getStats = (period) => cached('stats2:' + period, TTL, () => buildStats(period));
 
 // ---- SourceBin (bin.lapius7.com): owner's public bins only. Token stays server-side. ----
 const BIN_API = 'https://bin.lapius7.com/api';
@@ -329,7 +333,7 @@ const getGist = (id) => cached('gist:' + id, TTL, async () => {
 
 // ---- /contribution: public repositories by others with the user's commits ----
 const buildContrib = require('./contrib')({ gql, rest, login: GH_USER, cached });
-const getContrib = () => cached('contrib2', 6 * TTL, buildContrib);
+const getContrib = () => cached('contrib3', 6 * TTL, buildContrib);
 const buildInvolved = require('./involve')({ gql, login: GH_USER, getContrib });
 const getInvolved = () => cached('involve2', 6 * TTL, buildInvolved);
 
@@ -352,12 +356,12 @@ async function buildOrg(login) {
       teams{ totalCount }
       pinnedItems(first:6, types:REPOSITORY){ nodes{ ... on Repository { ...R } } }
       repositories(first:50, privacy:PUBLIC, orderBy:{field:PUSHED_AT, direction:DESC}){ totalCount
-        nodes{ ...R pushedAt isArchived isFork languages(first:6, orderBy:{field:SIZE, direction:DESC}){ edges{ size node{ name color } } } } }
+        nodes{ ...R pushedAt languages(first:6, orderBy:{field:SIZE, direction:DESC}){ edges{ size node{ name color } } } } }
     }
     openPrs: search(query:$pr, type:ISSUE, first:100){ issueCount nodes { ... on PullRequest { title url createdAt repository { nameWithOwner } } ... on Issue { title url createdAt repository { nameWithOwner } } } }
     openIssues: search(query:$is, type:ISSUE, first:100){ issueCount nodes { ... on PullRequest { title url createdAt repository { nameWithOwner } } ... on Issue { title url createdAt repository { nameWithOwner } } } }
   }
-  fragment R on Repository { name description url stargazerCount forkCount primaryLanguage { name color } }`,
+  fragment R on Repository { name description url stargazerCount forkCount primaryLanguage { name color } ${KIND} }`,
     { o: login, pr: `org:${login} is:pr is:open is:public`, is: `org:${login} is:issue is:open is:public` });
   const o = d.organization;
   const repos = o.repositories.nodes;
@@ -388,7 +392,7 @@ async function buildOrg(login) {
     org: { login: o.login, name: o.name, description: o.description, avatar: o.avatarUrl, url: o.url, website: o.websiteUrl, location: o.location, createdAt: o.createdAt, members: o.membersWithRole.totalCount, teams: o.teams.totalCount },
     totals: { repos: o.repositories.totalCount, stars, forks, openPrs: d.openPrs.issueCount, openIssues: d.openIssues.issueCount },
     open: { prs: { total: d.openPrs.issueCount, items: openList(d.openPrs) }, issues: { total: d.openIssues.issueCount, items: openList(d.openIssues) } },
-    languages: top, pinned: o.pinnedItems.nodes, repos: repos.filter((r) => !r.isArchived).slice(0, 30),
+    languages: top, pinned: o.pinnedItems.nodes.map(mark), repos: repos.filter((r) => !r.isArchived).slice(0, 30).map(mark),
     events, runs, generatedAt: new Date().toISOString(),
   };
 }
@@ -524,7 +528,7 @@ const getCommit = (owner, name, sha) => cached(`commit:${owner}/${name}@${sha}`.
 });
 
 const LANG_COLORS = { JavaScript: '#f1e05a', TypeScript: '#3178c6', Python: '#3572A5', HTML: '#e34c26', CSS: '#563d7c', Shell: '#89e051', Go: '#00ADD8', Rust: '#dea584', Java: '#b07219', Vue: '#41b883', SCSS: '#c6538c', Dockerfile: '#384d54', 'C#': '#178600', C: '#555555', 'C++': '#f34b7d', Kotlin: '#A97BFF', Swift: '#F05138', PHP: '#4F5D95', Lua: '#000080', PowerShell: '#012456' };
-const getRepoPage = (owner, name) => cached(`repopage3:${owner}/${name}`.toLowerCase(), 10 * 60 * 1000, async () => {
+const getRepoPage = (owner, name) => cached(`repopage4:${owner}/${name}`.toLowerCase(), 10 * 60 * 1000, async () => {
   const base = `/repos/${owner}/${name}`;
   const r = await rest(base);
   if (r.private) throw Object.assign(new Error('private'), { status: 404 });
@@ -537,7 +541,8 @@ const getRepoPage = (owner, name) => cached(`repopage3:${owner}/${name}`.toLower
   ]);
   return {
     owner: r.owner.login, name: r.name, description: r.description, url: r.html_url, homepage: r.homepage || '', language: r.language, langColor: LANG_COLORS[r.language] || '#888',
-    stars: r.stargazers_count, forks: r.forks_count, issues: r.open_issues_count, license: r.license?.spdx_id && r.license.spdx_id !== 'NOASSERTION' ? r.license.spdx_id : '', archived: r.archived,
+    stars: r.stargazers_count, forks: r.forks_count, issues: r.open_issues_count, license: r.license?.spdx_id && r.license.spdx_id !== 'NOASSERTION' ? r.license.spdx_id : '', archived: r.archived, isFork: r.fork, isTemplate: !!r.is_template,
+    parent: r.parent && !r.parent.private ? r.parent.full_name : null,
     topics: r.topics || [], pushedAt: r.pushed_at, createdAt: r.created_at, defaultBranch: r.default_branch,
     languages: Object.entries(langs).map(([k, v]) => ({ name: k, bytes: v, color: LANG_COLORS[k] || '#888' })),
     commits: commits.map((c) => ({ message: c.commit.message.split('\n')[0], author: c.author?.login || c.commit.author.name, date: c.commit.author.date, url: c.html_url })),
@@ -551,7 +556,7 @@ const getRepoPage = (owner, name) => cached(`repopage3:${owner}/${name}`.toLower
     readme: readme ? fixReadme(readme, owner, name, r.default_branch) : '',
   };
 });
-const getOrg = (login) => cached('org:' + login, ORG_TTL, () => buildOrg(login));
+const getOrg = (login) => cached('org2:' + login, ORG_TTL, () => buildOrg(login));
 
 const findOrg = async (owner) => (await getOrgNames()).find((n) => n.login.toLowerCase() === owner.toLowerCase())?.login || null;
 // The server token only ever reads repositories of the user, the user's orgs, and ones the user is involved with.
@@ -669,18 +674,18 @@ async function cardFor(p) {
 // ---- profile lists: /followers /following /stars /gists ----
 const LIST_KINDS = { followers: 'Followers', following: 'Following', stars: 'Stars', gists: 'Gists' };
 const LIST_PER = 30;
-const getList = (kind, after) => cached(`list2:${kind}:${after || ''}`, TTL, async () => {
+const getList = (kind, after) => cached(`list3:${kind}:${after || ''}`, TTL, async () => {
   const U = 'login name avatarUrl bio url';
   const q = {
     followers: `followers(first:${LIST_PER}, after:$a){ totalCount pageInfo{ hasNextPage endCursor } nodes{ ${U} } }`,
     following: `following(first:${LIST_PER}, after:$a){ totalCount pageInfo{ hasNextPage endCursor } nodes{ ${U} } }`,
-    stars: `repositories(first:${LIST_PER}, after:$a, ownerAffiliations:OWNER, privacy:PUBLIC, isFork:false, orderBy:{field:STARGAZERS, direction:DESC}){ totalCount pageInfo{ hasNextPage endCursor } nodes{ name description stargazerCount forkCount pushedAt primaryLanguage{ name color } } }`,
+    stars: `repositories(first:${LIST_PER}, after:$a, ownerAffiliations:OWNER, privacy:PUBLIC, isFork:false, orderBy:{field:STARGAZERS, direction:DESC}){ totalCount pageInfo{ hasNextPage endCursor } nodes{ name description stargazerCount forkCount pushedAt primaryLanguage{ name color } isArchived isTemplate } }`,
     gists: `gists(first:${LIST_PER}, after:$a, privacy:PUBLIC, orderBy:{field:PUSHED_AT, direction:DESC}){ totalCount pageInfo{ hasNextPage endCursor } nodes{ name description url pushedAt stargazerCount files(limit:3){ name } } }`,
   }[kind];
   const d = await gql(`query($l:String!,$a:String){ user(login:$l){ ${q} } }`, { l: GH_USER, a: after || null });
   const c = d.user[kind === 'stars' ? 'repositories' : kind];
   const items = c.nodes.map((n) => kind === 'stars'
-    ? { name: n.name, description: n.description || '', stars: n.stargazerCount, forks: n.forkCount, at: n.pushedAt, lang: n.primaryLanguage }
+    ? { name: n.name, description: n.description || '', stars: n.stargazerCount, forks: n.forkCount, at: n.pushedAt, lang: n.primaryLanguage, isArchived: n.isArchived, isTemplate: n.isTemplate }
     : kind === 'gists'
       ? { id: n.name, description: n.description || '', url: n.url, stars: n.stargazerCount, at: n.pushedAt, files: n.files.map((f) => f.name) }
       : { login: n.login, name: n.name || '', bio: n.bio || '', avatar: n.avatarUrl, url: n.url });
