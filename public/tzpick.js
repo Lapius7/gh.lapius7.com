@@ -69,7 +69,9 @@
   let shown = [], active = 0, unsub = null, opener = null, mapMinute = -1;
 
   const drawMap = () => {
-    const w = map.clientWidth, h = map.clientHeight;
+    // A whole-pixel height keeps the search box and rows below from landing between pixels.
+    const w = map.clientWidth, h = Math.round(w * M.rows / M.cols);
+    if (w) map.style.height = h + 'px';
     if (!w || !h) return;
     const dpr = Math.min(devicePixelRatio || 1, 2), x = canvas.getContext('2d'), css = getComputedStyle(dlg);
     canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); x.setTransform(dpr, 0, 0, dpr, 0, 0);
