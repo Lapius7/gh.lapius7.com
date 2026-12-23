@@ -280,7 +280,7 @@
       sel.innerHTML = `<optgroup label="${d.branchesCut ? 'Branches (first 100 only)' : 'Branches'}">${d.branches.map(opt).join('')}</optgroup>` + (d.tags.length ? `<optgroup label="${d.tagsCut ? 'Tags (first 100 only)' : 'Tags'}">${d.tags.map(opt).join('')}</optgroup>` : '') + (REFS.includes(curRef) ? '' : opt(curRef));
       sel.value = curRef; $('cutnote').hidden = !treeCut;
     };
-    const setRef = async (ref) => {
+    const setRef = async (ref, moving) => {
       const my = ++refSeq;
       let t = null;
       if (ref === d.defaultBranch) t = { tree: d.tree, treeCut: d.treeCut };
@@ -289,10 +289,14 @@
         try { const r = await fetch(`/api/repo-tree?name=${encodeURIComponent(full)}&ref=${encodeURIComponent(ref)}`); if (r.ok) t = await r.json(); } catch {}
       }
       if (my !== refSeq) return false;
-      curRef = ref; tree = t ? t.tree : []; treeCut = !!(t && t.treeCut); build(); curDir = null; syncRef();
-      refBad = !t;
-      if (refBad) $('files').innerHTML = '<div class="src-empty">Branch or tag not found</div>';
-      return true;
+      const draw = () => {
+        curRef = ref; tree = t ? t.tree : []; treeCut = !!(t && t.treeCut); build(); curDir = null; syncRef();
+        refBad = !t;
+        if (refBad) $('files').innerHTML = '<div class="src-empty">Branch or tag not found</div>';
+      };
+      if (!moving || !window.swapView) { draw(); return true; }
+      // old list leaves before new one is built; choice made meanwhile drops this one
+      return new Promise((done) => swapView($('refSel'), [$('crumb'), $('files')], () => { if (my !== refSeq) return done(false); draw(); done(true); }));
     };
     // ---- sub pages: one element per URL, so a late response only ever fills its own view ----
     const blk = $('subBlk');
@@ -544,7 +548,7 @@
       }
       const { ref, p, a, b } = parseLoc();
       title('', p);
-      if (ref !== curRef) { hideViewer(); if (!(await setRef(ref)) || refBad || cur !== '') return; }
+      if (ref !== curRef) { hideViewer(); if (!(await setRef(ref, mode !== 'first')) || refBad || cur !== '') return; }
       else refSeq++;
       if (!p || dirs.has(p)) { go(p); hideViewer(); return; }
       if (!tree.some((t) => t.p === p)) { history.replaceState(null, '', href('')); go(''); hideViewer(); return; }
