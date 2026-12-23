@@ -20,7 +20,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#141414">
 <link rel="stylesheet" href="/fonts/fonts.css?v=20261223">
-<link rel="stylesheet" href="/style.css?v=20261223t">
+<link rel="stylesheet" href="/style.css?v=20261223u">
 </head>
 <body class="loading">
 <div class="banner"><canvas id="bn"></canvas></div>
@@ -109,7 +109,7 @@
   <p class="foot2" id="foot"></p>
 </main>
 
-<script src="/common.js?v=20261223t"></script>
+<script src="/common.js?v=20261223u"></script>
 <script type="text/page">
 let repos = [];
 
@@ -273,8 +273,8 @@ function render(s){
 
   if (!s.gists.length) $('gists').innerHTML = '<div class="src-empty">No public gists</div>'; else 
   $('gists').innerHTML = s.gists.map(g => { const f = g.files[0] || {}; const more = g.files.length > 1 ? ` <span class="pill">+${g.files.length - 1}</span>` : '';
-    return `<a class="repo" href="/gists/${esc(g.id)}"><div><div class="rn">${esc(f.name || g.id)}${more}</div><div class="rd">${esc(g.description || '')}</div></div>
-    <div class="rm">${g.stars ? `★ ${g.stars}` : ''}${g.stars && f.lang ? ' · ' : ''}${f.lang ? `<span class="dot" style="background:${esc(f.color || '#888')}"></span>${esc(f.lang)}` : ''}<br>${new Date(g.pushedAt).toLocaleDateString()}</div></a>`; }).join('');
+    return `<a class="repo" href="/gists/${esc(g.id)}"><div><div class="rn">${esc(f.name || g.id)}${more}${starCount(g.stars)}</div><div class="rd">${esc(g.description || '')}</div></div>
+    <div class="rm">${f.lang ? `<span class="dot" style="background:${esc(f.color || '#888')}"></span>${esc(f.lang)}` : ''}<br>${new Date(g.pushedAt).toLocaleDateString()}</div></a>`; }).join('');
 
   drawOpen(document.querySelector('#tabs button.on')?.dataset.k || 'prs');
   $('events').innerHTML = s.events.map(e => `<a class="item" ${repoAttr(e.url, s.user.orgs)}><div><div class="t">${esc(e.text)}</div>${e.detail ? `<div class="s">${esc(e.detail)}</div>` : ''}</div><div class="r">${ago(e.at)}</div></a>`).join('') || '<div class="empty">No recent public activity</div>';
@@ -290,8 +290,8 @@ function drawRepos(){
   const list = repos.filter(r => !q || (r.name + ' ' + (r.description||'')).toLowerCase().includes(q));
   $('repocount').textContent = `${list.length} / ${repos.length}`;
   $('repos').innerHTML = list.map(r => `<a class="repo" href="/repos/${esc(r.name)}">
-    <div><div class="rn">${esc(r.name)}${kinds(r)}</div>${forkedFrom(r)}<div class="rd">${esc(r.description || '')}</div></div>
-    <div class="rm">${r.stargazerCount ? `★ ${r.stargazerCount}` : ''}${r.stargazerCount && r.primaryLanguage ? ' · ' : ''}${r.primaryLanguage ? `<span class="dot" style="background:${esc(r.primaryLanguage.color||'#888')}"></span>${esc(r.primaryLanguage.name)}` : ''}<br>${new Date(r.pushedAt).toLocaleDateString()}</div></a>`).join('')
+    <div><div class="rn">${esc(r.name)}${kinds(r)}${starCount(r.stargazerCount)}</div>${forkedFrom(r)}<div class="rd">${esc(r.description || '')}</div></div>
+    <div class="rm">${r.primaryLanguage ? `<span class="dot" style="background:${esc(r.primaryLanguage.color||'#888')}"></span>${esc(r.primaryLanguage.name)}` : ''}<br>${new Date(r.pushedAt).toLocaleDateString()}</div></a>`).join('')
     || '<div class="rd" style="padding:12px 0">No match</div>';
 }
 
@@ -351,8 +351,8 @@ loadBins();
 load();
 window.SPA_PAGE = { owns: (p) => /^\/(overview|work|activity|repos|gists|sourcebin)?\/?$/.test(p), nav: (u) => { history.pushState(null, '', u); showPane(paneFromPath()); } };
 </script>
-<script src="/router.js?v=20261223t"></script>
-<script src="/fx.js?v=20261223t"></script>
+<script src="/router.js?v=20261223u"></script>
+<script src="/fx.js?v=20261223u"></script>
 <script src="/fx2.js?v=20261223h"></script>
 </body>
 </html>

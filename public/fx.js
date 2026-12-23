@@ -140,7 +140,7 @@
     $$('#rtabs a').forEach((a) => out.push({ g: 'Pages', t: a.firstChild.textContent.trim(), h: 'This repository', run: () => a.click() }));
     $$('#years button').forEach((b) => out.push({ g: 'Heatmap', t: 'Show ' + b.textContent.trim(), h: 'Contributions', run: () => b.click() }));
     $$('#repos a.repo').forEach((a) => {
-      const n = $('.rn', a); if (n) out.push({ g: 'Repositories', t: n.textContent.trim(), h: ($('.rd', a) || {}).textContent || '', run: () => a.click() });
+      const n = $('.rn', a); if (n) out.push({ g: 'Repositories', t: n.firstChild.textContent.trim(), h: ($('.rd', a) || {}).textContent || '', run: () => a.click() });
     });
     return out;
   };
