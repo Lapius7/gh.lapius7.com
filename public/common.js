@@ -185,7 +185,7 @@ const banner = (() => {
     TZ.on(paint); paint(); new ResizeObserver(paint).observe(el); matchMedia('(max-width: 640px)').addEventListener('change', paint);
     const script = (src) => new Promise((ok, no) => { const t = document.createElement('script'); t.src = src; t.async = false; t.onload = ok; t.onerror = () => { t.remove(); no(); }; document.head.append(t); });
     let loading = null;
-    const load = () => loading || (loading = Promise.all([script('/tz-data.js?v=20261223sw1'), script('/tzpick.js?v=20261223sw1')]).catch((e) => { loading = null; throw e; }));
+    const load = () => loading || (loading = Promise.all([script('/tz-data.js?v=20261224loc1'), script('/tzpick.js?v=20261224loc1')]).catch((e) => { loading = null; throw e; }));
     ['pointerenter', 'focus', 'touchstart'].forEach((t) => el.addEventListener(t, () => load().catch(() => {}), { passive: true }));
     // Fetched while the page is idle, so the first click opens without waiting.
     (window.requestIdleCallback || ((f) => setTimeout(f, 1200)))(() => load().catch(() => {}));

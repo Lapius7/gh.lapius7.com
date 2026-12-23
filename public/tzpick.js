@@ -22,7 +22,19 @@
   const byName = new Map(cities.map((c) => [c.en, c]));
   const ALIAS = { 'Asia/Calcutta': 'Asia/Kolkata', 'Asia/Saigon': 'Asia/Ho_Chi_Minh', 'Asia/Katmandu': 'Asia/Kathmandu', 'Asia/Rangoon': 'Asia/Yangon', 'Europe/Kiev': 'Europe/Kyiv' };
   const cityOf = (zone, name) => cities.find((c) => c.zone === (ALIAS[zone] || zone) && (!name || c.en === name));
-  const home = cityOf(TZ.local);
+  // The browser may name the device zone in a way the list does not: an older alias, a fixed offset (Etc/GMT-9) or nothing.
+  const canon = (z) => { try { return new Intl.DateTimeFormat('en-US', { timeZone: z }).resolvedOptions().timeZone; } catch { return z; } };
+  const aliasOf = (zone) => { const k = canon(zone), off = TZ.offsetAt(''); return cities.find((c) => canon(c.zone) === k && TZ.offsetAt(c.zone) === off); };
+  const home = cityOf(TZ.local) || (TZ.local ? aliasOf(TZ.local) : undefined);
+  // With no city to go by, the offset still says where to draw: the best known city on the same clock nearest
+  // the offset's own meridian, or a point on that meridian when no city keeps that time.
+  const near = (off) => {
+    const lon = ((off / 4 + 540) % 360) - 180, far = (c) => Math.abs(((c.lon - lon + 540) % 360) - 180);
+    const same = cities.filter((c) => TZ.offsetAt(c.zone) === off), known = same.filter((c) => FEATURED.includes(c.en));
+    return (known.length ? known : same).sort((a, b) => far(a) - far(b))[0] || { lat: 20, lon: Math.max(-177, Math.min(177, lon)) };
+  };
+  // Only a position for the marks: the header and the list keep showing a city only when the zone really names one.
+  const here = home || near(TZ.offsetAt(''));
   const selected = () => (TZ.pick ? cityOf(TZ.pick.z, TZ.pick.n) || cityOf(TZ.pick.z) : home);
   const bits = atob(M.bits);
   // The 110m land mask has no small islands and misses some coasts, so the cell under every city is lit too:
@@ -139,12 +151,11 @@
     tipTimer = setTimeout(() => { tip.classList.remove('on'); ring.classList.remove('on'); tipCity = null; }, wait);
   };
   const marks = () => {
-    const c = selected();
-    place(pin, c); place(you, home && c !== home ? home : null);
+    const c = selected() || (TZ.pick ? near(TZ.target()) : here);
+    place(pin, c); place(you, TZ.pick && c !== here ? here : null);
     // The glow marks the city's own longitude. A strip on the zone's standard meridian would sit beside places
     // whose clocks run far from the sun (Anchorage is 15° west of UTC−9); the offset is written out above.
-    band.hidden = !c;
-    if (c) band.style.left = X(c.lon) * 100 + '%';
+    band.style.left = X(c.lon) * 100 + '%';
   };
   const header = () => {
     const c = selected(), p = TZ.pick, off = TZ.shown(), ph = TZ.phaseOf(TZ.hourAt(off));
