@@ -347,7 +347,7 @@ const getContrib = () => cached('contrib3', 6 * TTL, buildContrib).then((v) => (
 const buildInvolved = require('./involve')({ gql, login: GH_USER, getContrib });
 const getInvolved = () => cached('involve2', 6 * TTL, buildInvolved);
 
-// ---- /push/pulls, /push/issues: the user's own pull requests and issues ----
+// ---- /pulls, /issues: the user's own pull requests and issues ----
 const OWN_OWNERS = [GH_USER, 'ohatwikeeper']; // "own repositories" on those lists
 const buildAuthored = require('./authored')({ gql, login: GH_USER, own: OWN_OWNERS });
 const getAuthored = (kind) => cached('authored:' + kind, 2 * TTL, () => buildAuthored(kind));
