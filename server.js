@@ -347,7 +347,7 @@ const getContrib = () => cached('contrib3', 6 * TTL, buildContrib).then((v) => (
 const buildInvolved = require('./involve')({ gql, login: GH_USER, getContrib });
 const getInvolved = () => cached('involve2', 6 * TTL, buildInvolved);
 
-// ---- /push/pr, /push/issue: the user's own pull requests and issues ----
+// ---- /push/pulls, /push/issues: the user's own pull requests and issues ----
 const OWN_OWNERS = [GH_USER, 'ohatwikeeper']; // "own repositories" on those lists
 const buildAuthored = require('./authored')({ gql, login: GH_USER, own: OWN_OWNERS });
 const getAuthored = (kind) => cached('authored:' + kind, 2 * TTL, () => buildAuthored(kind));
@@ -788,6 +788,11 @@ http.createServer(async (req, res) => {
       res.end(JSON.stringify({ error: wait ? 'preparing' : 'upstream_error' }));
     }
     return;
+  }
+  const oldView = ROUTES.old[url.pathname.replace(/(.)\/+$/, '$1')];
+  if (oldView) {
+    res.writeHead(301, { Location: ROUTES.views[oldView].path + url.search });
+    return res.end();
   }
   if (url.pathname === ROUTES.push || url.pathname === ROUTES.push + '/') {
     res.writeHead(302, { Location: ROUTES.views.pr.path + url.search, 'Cache-Control': 'no-cache' });
