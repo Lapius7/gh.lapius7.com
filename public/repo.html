@@ -20,7 +20,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#141414">
 <link rel="stylesheet" href="/fonts/fonts.css?v=20261223">
-<link rel="stylesheet" href="/style.css?v=20261223q">
+<link rel="stylesheet" href="/style.css?v=20261223r">
 </head>
 <body class="loading">
 <div class="banner"><canvas id="bn"></canvas></div>
@@ -46,7 +46,7 @@
       <div class="src">
         <div class="src-bar"><nav class="crumbp" id="crumb" aria-label="Path"></nav><div class="src-tools"><select class="src-ref" id="refSel" aria-label="Branch or tag"></select><input class="src-find" id="find" placeholder="Filter files" aria-label="Filter files" autocomplete="off" spellcheck="false"></div></div>
         <div class="src-files" id="files"></div>
-        <div class="src-empty" id="cutnote" hidden>File list truncated</div>
+        <div class="src-empty" id="cutnote" hidden>Too many files to list them all: showing up to 4,000. Open the repository on GitHub for the rest</div>
       </div>
       <div class="viewer" id="viewer" hidden></div>
       </div>
@@ -57,7 +57,7 @@
   </div>
   <div class="err" id="err" hidden>Repository not found</div>
 </main>
-<script src="/common.js?v=20261223q"></script>
+<script src="/common.js?v=20261223r"></script>
 <script type="text/page">
 (async () => {
   // Why a repository owned by someone else is on this site: one row per kind of involvement.
@@ -271,7 +271,7 @@
     };
     const syncRef = () => {
       const sel = $('refSel'), opt = (n) => `<option value="${esc(n)}">${esc(n)}</option>`;
-      sel.innerHTML = `<optgroup label="Branches">${d.branches.map(opt).join('')}</optgroup>` + (d.tags.length ? `<optgroup label="Tags">${d.tags.map(opt).join('')}</optgroup>` : '') + (REFS.includes(curRef) ? '' : opt(curRef));
+      sel.innerHTML = `<optgroup label="${d.branchesCut ? 'Branches (first 100 only)' : 'Branches'}">${d.branches.map(opt).join('')}</optgroup>` + (d.tags.length ? `<optgroup label="${d.tagsCut ? 'Tags (first 100 only)' : 'Tags'}">${d.tags.map(opt).join('')}</optgroup>` : '') + (REFS.includes(curRef) ? '' : opt(curRef));
       sel.value = curRef; $('cutnote').hidden = !treeCut;
     };
     const setRef = async (ref) => {
@@ -316,13 +316,19 @@
         M.innerHTML = '<span class="sb-load" role="status">Loading…</span>';
         try {
           const r = await getX(kind, `&page=${page}${q}`);
+        const gh = `<a href="${esc(d.url)}/${kind}" target="_blank" rel="noopener">View on GitHub ↗</a>`;
+        // GitHub's own stargazers page is restricted the same way, so no link or retry is offered.
+        if (kind === 'stars' && (r.restricted || (page === 1 && !r.items.length && d.stars > 0))) {
+          box.innerHTML = `<div class="src"><div class="src-empty">GitHub shows who starred a repository only to its admins and collaborators, so the list cannot be shown here.<br>This repository has ${n_(d.stars)} ${d.stars === 1 ? 'star' : 'stars'}. <a href="https://github.blog/changelog/2026-06-30-upcoming-access-restrictions-to-public-api-endpoints-and-ui-views/" target="_blank" rel="noopener">About this change ↗</a></div></div>`;
+          return;
+        }
           L.insertAdjacentHTML('beforeend', r.items.map(row).join(''));
-          if (!L.children.length) L.innerHTML = `<div class="src-empty">${empty}</div>`;
-          M.innerHTML = r.more ? '<button type="button" class="more">Load more</button>' : '';
+          if (!L.children.length && !r.cut) L.innerHTML = `<div class="src-empty">${r.disabled ? 'Issues are turned off for this repository' : empty}</div>`;
+          M.innerHTML = r.more ? '<button type="button" class="more">Load more</button>' : r.cut ? `<span class="sb-load">GitHub's API lists no further than this · ${gh}</span>` : '';
           page++;
         } catch (e) {
           if (page === 1) v.bad = true;
-          M.innerHTML = `<span class="sb-load">${why(e)} · <a href="${esc(d.url)}/${kind === 'stars' ? 'stargazers' : kind}" target="_blank" rel="noopener">View on GitHub ↗</a></span> <button type="button" class="more">Retry</button>`;
+          M.innerHTML = `<span class="sb-load">${why(e)} · <a href="${esc(d.url)}/${kind === 'stars' ? 'stargazers' : kind}" target="_blank" rel="noopener">View on GitHub ↗</a></span><button type="button" class="more">Retry</button>`;
         }
         busy = false;
       };
@@ -335,10 +341,10 @@
     const role = (a) => (ROLE[a] ? `<span class="th-role">${ROLE[a]}</span>` : '');
     const labelsOf = (l) => l.map((x) => `<span class="lb" style="--c:#${esc(x.color)}">${esc(x.name)}</span>`).join('');
     const dline = (l) => { const c = l[0] === '+' ? 'a' : l[0] === '-' ? 'd' : l.startsWith('@@') ? 'h' : ''; return `<div class="dl ${c}">${esc(l) || ' '}</div>`; };
-    const diffs = (files, cut) => {
+    const diffs = (files, cut, url) => {
       const tot = files.reduce((s, f) => [s[0] + f.add, s[1] + f.del], [0, 0]);
       const rows = files.map((f) => `<details class="df"${files.length <= 12 ? ' open' : ''}><summary><span class="df-n">${esc(f.prev ? f.prev + ' → ' : '')}${esc(f.name)}</span><span class="df-s"><b class="pa">+${f.add}</b> <b class="pd">−${f.del}</b></span></summary>${f.patch ? `<div class="dp">${f.patch.split('\n').map(dline).join('')}</div>` : `<div class="src-empty">${f.status === 'renamed' ? 'Renamed without changes' : 'No text diff (binary or too large)'} · <a href="${esc(f.blob)}" target="_blank" rel="noopener">View on GitHub ↗</a></div>`}</details>`).join('');
-      return `<div class="df-sum"><b>${files.length}${cut ? '+' : ''}</b> files changed · <b class="pa">+${tot[0]}</b> <b class="pd">−${tot[1]}</b></div>${rows}${cut ? '<p class="th-note">Showing the first files only.</p>' : ''}`;
+      return `<div class="df-sum"><b>${files.length}${cut ? '+' : ''}</b> files changed · <b class="pa">+${tot[0]}</b> <b class="pd">−${tot[1]}</b></div>${rows}${cut ? `<p class="th-note">Showing the first ${files.length} files. <a href="${esc(url)}" target="_blank" rel="noopener">See the rest on GitHub ↗</a></p>` : ''}`;
     };
     const stateOf = (t) => (t.merged ? ['merged', 'Merged'] : t.draft ? ['draft', 'Draft'] : t.state === 'open' ? ['open', 'Open'] : [t.kind === 'pull' ? 'closed' : (t.reason === 'not_planned' ? 'closed' : 'done'), t.kind === 'issue' && t.reason !== 'not_planned' ? 'Closed' : 'Closed']);
     const card = (u, at, body, extra) => `<div class="th-card">${A(u)}<div class="th-box"><div class="th-hd"><a href="${esc(u.url)}" target="_blank" rel="noopener"><b>${esc(u.login)}</b></a>${extra || ''}<span class="th-at">${ago(at)}</span></div><div class="md th-body">${body || '<p class="th-none">No description provided.</p>'}</div></div></div>`;
@@ -363,13 +369,13 @@
             const pr = t.kind === 'pull';
             if (!part) {
               const meta = [t.labels.length && `<div class="th-row"><span>Labels</span>${labelsOf(t.labels)}</div>`, t.assignees.length && `<div class="th-row"><span>Assignees</span>${t.assignees.map((u) => `<a href="${esc(u.url)}" target="_blank" rel="noopener">${esc(u.login)}</a>`).join(', ')}</div>`, t.milestone && `<div class="th-row"><span>Milestone</span>${esc(t.milestone)}</div>`, pr && `<div class="th-row"><span>Changes</span><b class="pa">+${t.info.additions}</b> <b class="pd">−${t.info.deletions}</b> in ${t.info.files} files</div>`].filter(Boolean).join('');
-              el.innerHTML = `${meta ? `<div class="th-meta2">${meta}</div>` : ''}<div class="th-tl">${card(t.author, t.at, t.body, role(t.assoc))}${t.timeline.map(tl).join('')}</div>${t.commentsCut ? '<p class="th-note">Showing the first 100 comments. <a href="' + esc(t.url) + '" target="_blank" rel="noopener">See the rest on GitHub ↗</a></p>' : ''}`;
+              el.innerHTML = `${meta ? `<div class="th-meta2">${meta}</div>` : ''}<div class="th-tl">${card(t.author, t.at, t.body, role(t.assoc))}${t.timeline.map(tl).join('')}</div>${t.commentsCut ? '<p class="th-note">Showing the first 100 comments and reviews. <a href="' + esc(t.url) + '" target="_blank" rel="noopener">See the rest on GitHub ↗</a></p>' : ''}`;
               return;
             }
             el.innerHTML = loading;
             const r = await get(`/api/repo-thread?name=${encodeURIComponent(full)}&n=${t.n}&part=${part}`);
-            el.innerHTML = part === 'files' ? diffs(r.files, t.info.files > 100)
-              : `<div class="sb-list rows">${r.commits.map((c) => `<a class="ir" href="${base}/commit/${esc(c.sha)}"><div class="ib"><div class="it">${esc(c.msg)}</div><div class="is">${esc(c.author)} · ${ago(c.at)}</div></div><span class="ic">${esc(c.sha.slice(0, 7))}</span></a>`).join('') || '<div class="src-empty">No commits</div>'}</div>`;
+            el.innerHTML = part === 'files' ? diffs(r.files, t.info.files > 100, t.url + '/files')
+              : `<div class="sb-list rows">${r.commits.map((c) => `<a class="ir" href="${base}/commit/${esc(c.sha)}"><div class="ib"><div class="it">${esc(c.msg)}</div><div class="is">${esc(c.author)} · ${ago(c.at)}</div></div><span class="ic">${esc(c.sha.slice(0, 7))}</span></a>`).join('') || '<div class="src-empty">No commits</div>'}</div>` + (r.cut ? `<p class="th-note">Showing the first ${r.commits.length} commits. <a href="${esc(t.url)}/commits" target="_blank" rel="noopener">See the rest on GitHub ↗</a></p>` : '');
           } catch (e) { fail(el, why(e), run); }
         };
         run();
@@ -408,7 +414,7 @@
         try {
           const c = await get(`/api/repo-commit?name=${encodeURIComponent(full)}&sha=${encodeURIComponent(pg.sha)}`);
           const [head, ...rest] = c.msg.split('\n');
-          v.el.innerHTML = `<div class="th-top"><h2 class="th-title">${esc(head)}</h2></div>${rest.join('\n').trim() ? `<pre class="th-msg">${esc(rest.join('\n').trim())}</pre>` : ''}<div class="th-meta">${c.author.login !== 'ghost' ? A(c.author) : ''}<span><b>${esc(c.author.login !== 'ghost' ? c.author.login : c.authorName)}</b> committed ${ago(c.at)}</span><code class="th-sha">${esc(c.sha.slice(0, 7))}</code>${c.parents.map((p) => `<a class="th-par" href="${base}/commit/${esc(p)}">parent ${esc(p.slice(0, 7))}</a>`).join('')}<a class="th-gh" href="${esc(c.url)}" target="_blank" rel="noopener">GitHub ↗</a></div>${diffs(c.files, c.filesCut)}`;
+          v.el.innerHTML = `<div class="th-top"><h2 class="th-title">${esc(head)}</h2></div>${rest.join('\n').trim() ? `<pre class="th-msg">${esc(rest.join('\n').trim())}</pre>` : ''}<div class="th-meta">${c.author.login !== 'ghost' ? A(c.author) : ''}<span><b>${esc(c.author.login !== 'ghost' ? c.author.login : c.authorName)}</b> committed ${ago(c.at)}</span><code class="th-sha">${esc(c.sha.slice(0, 7))}</code>${c.parents.map((p) => `<a class="th-par" href="${base}/commit/${esc(p)}">parent ${esc(p.slice(0, 7))}</a>`).join('')}<a class="th-gh" href="${esc(c.url)}" target="_blank" rel="noopener">GitHub ↗</a></div>${diffs(c.files, c.filesCut, c.url)}`;
           v.title = `${head} (${c.sha.slice(0, 7)})`;
           title(pg.key, v.title);
         } catch (e) {
@@ -529,8 +535,8 @@
   document.body.classList.remove('loading');
 })();
 </script>
-<script src="/router.js?v=20261223q"></script>
-<script src="/fx.js?v=20261223q"></script>
+<script src="/router.js?v=20261223r"></script>
+<script src="/fx.js?v=20261223r"></script>
 <script src="/fx2.js?v=20261223h"></script>
 </body>
 </html>

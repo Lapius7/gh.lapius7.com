@@ -404,8 +404,22 @@ function fixReadme(h, owner, name, br) {
     .replace(/<a[^>]*class="anchor"[^>]*>[\s\S]*?<\/a>/g, '');
 }
 const REPO_SUBS = { issue: 'issues', issues: 'issues', star: 'stars', stars: 'stars', stargazers: 'stars', fork: 'forks', forks: 'forks', license: 'license', licence: 'license' };
-const PER = 30;
+const PER = 30, MAX_PAGE = 1000;
 const getRepoExtra = (owner, name, kind, state, page) => cached(`extra:${kind}:${owner}/${name}:${state}:${page}`.toLowerCase(), 5 * 60 * 1000, async () => {
+  const none = { more: false, items: [] };
+  try {
+    const r = await repoExtra(owner, name, kind, state, page);
+    return page >= MAX_PAGE && r.more ? { ...r, more: false, cut: true } : r;
+  } catch (e) {
+    // Since 2026-06-30 GitHub lists stargazers only to a repository's admins and collaborators.
+    if (kind === 'stars' && (e.status === 404 || e.status === 403)) return { ...none, restricted: true };
+    // Page numbers stop working some thousands of items in.
+    if (kind !== 'license' && e.status === 422) return { ...none, cut: true };
+    if (kind === 'issues' && e.status === 410) return { ...none, disabled: true };
+    throw e;
+  }
+});
+const repoExtra = async (owner, name, kind, state, page) => {
   const base = `/repos/${owner}/${name}`;
   if (kind === 'issues') {
     const l = await rest(`${base}/issues?state=${state}&per_page=${PER}&page=${page}&sort=created&direction=desc`);
@@ -422,7 +436,7 @@ const getRepoExtra = (owner, name, kind, state, page) => cached(`extra:${kind}:$
   const j = await rest(`${base}/license`);
   const meta = j.license?.key ? await rest(`/licenses/${encodeURIComponent(j.license.key)}`).catch(() => ({})) : {};
   return { name: j.license?.name || j.name, spdx: j.license?.spdx_id && j.license.spdx_id !== 'NOASSERTION' ? j.license.spdx_id : '', file: j.name, url: j.html_url, size: j.size, description: meta.description || '', permissions: meta.permissions || [], conditions: meta.conditions || [], limitations: meta.limitations || [], body: Buffer.from(j.content || '', 'base64').toString('utf8') };
-});
+};
 // Large trees are cut at 4000 entries, shallowest first so top-level files are never the ones dropped.
 const shallow = (l) => (l || []).map((x) => [x.path.split('/').length, x]).sort((a, b) => a[0] - b[0]).slice(0, 4000).map((x) => x[1]);
 const getTree = (owner, name, ref) => cached(`tree2:${owner}/${name}@${ref}`.toLowerCase(), 5 * 60 * 1000, async () => {
@@ -479,7 +493,7 @@ const getThread = (owner, name, n) => cached(`thread2:${owner}/${name}#${n}`.toL
     n: i.number, kind: isPr ? 'pull' : 'issue', title: i.title, state: i.state, reason: i.state_reason || '', merged: !!(pr && pr.merged), draft: !!(pr && pr.draft), locked: !!i.locked,
     author: ghUser(i.user), assoc: i.author_association, at: i.created_at, closedAt: i.closed_at, mergedAt: (pr && pr.merged_at) || null, mergedBy: pr && pr.merged_by ? ghUser(pr.merged_by) : null,
     labels: (i.labels || []).filter((x) => typeof x === 'object').map((x) => ({ name: x.name, color: /^[0-9a-fA-F]{6}$/.test(x.color || '') ? x.color : '888888' })),
-    assignees: (i.assignees || []).map(ghUser), milestone: (i.milestone && i.milestone.title) || '', body: fx(i.body_html), commentsCount: i.comments, commentsCut: i.comments > 100, url: i.html_url, timeline,
+    assignees: (i.assignees || []).map(ghUser), milestone: (i.milestone && i.milestone.title) || '', body: fx(i.body_html), commentsCount: i.comments, commentsCut: i.comments > 100 || reviews.length === 100 || rcs.length === 100, url: i.html_url, timeline,
     info: pr ? { base: pr.base.ref, head: pr.head.ref, headRepo: (pr.head.repo && pr.head.repo.full_name) || '', additions: pr.additions, deletions: pr.deletions, files: pr.changed_files, commits: pr.commits, mergeable: pr.mergeable_state || '' } : null,
   };
 });
@@ -487,7 +501,7 @@ const getThreadPart = (owner, name, n, part) => cached(`threadp:${part}:${owner}
   const b = `/repos/${owner}/${name}/pulls/${n}`;
   if (part === 'files') return { files: mapFiles(await rest(`${b}/files?per_page=100`)) };
   const l = await rest(`${b}/commits?per_page=100`);
-  return { commits: l.map((c) => ({ sha: c.sha, msg: (c.commit.message || '').split('\n')[0], author: (c.author && c.author.login) || (c.commit.author && c.commit.author.name) || '', avatar: (c.author && c.author.avatar_url) || '', at: c.commit.author && c.commit.author.date })) };
+  return { cut: l.length === 100, commits: l.map((c) => ({ sha: c.sha, msg: (c.commit.message || '').split('\n')[0], author: (c.author && c.author.login) || (c.commit.author && c.commit.author.name) || '', avatar: (c.author && c.author.avatar_url) || '', at: c.commit.author && c.commit.author.date })) };
 });
 const getCommit = (owner, name, sha) => cached(`commit:${owner}/${name}@${sha}`.toLowerCase(), 30 * 60 * 1000, async () => {
   const c = await rest(`/repos/${owner}/${name}/commits/${sha}`);
@@ -521,6 +535,7 @@ const getRepoPage = (owner, name) => cached(`repopage3:${owner}/${name}`.toLower
     treeCut: !!tree.truncated || (tree.tree || []).length > 4000,
     branches: [r.default_branch, ...(Array.isArray(branches) ? branches.map((b) => b.name) : []).filter((n) => n !== r.default_branch)],
     tags: (Array.isArray(tags) ? tags : []).map((t) => t.name),
+    branchesCut: (branches || []).length === 100, tagsCut: (tags || []).length === 100,
     readme: readme ? fixReadme(readme, owner, name, r.default_branch) : '',
   };
 });
@@ -766,7 +781,7 @@ http.createServer(async (req, res) => {
     try {
       const [owner, name] = (url.searchParams.get('name') || '').split('/');
       const kind = url.searchParams.get('kind') || '', st = url.searchParams.get('state') || 'open';
-      const page = Math.min(50, Math.max(1, parseInt(url.searchParams.get('page') || '1', 10) || 1));
+      const page = Math.min(MAX_PAGE, Math.max(1, parseInt(url.searchParams.get('page') || '1', 10) || 1));
       if (!(await okRepo(owner, name)) || !['issues', 'stars', 'forks', 'license'].includes(kind) || !['open', 'closed', 'all'].includes(st)) { res.writeHead(400); return res.end(); }
       await getRepoPage(owner, name);
       const body = JSON.stringify(await getRepoExtra(owner, name, kind, st, page));
