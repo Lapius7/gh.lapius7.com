@@ -1,5 +1,5 @@
-// Public repositories (not owned by the user) the user really contributed to: a pull request or issue opened there,
-// or a commit (authored or co-authored) that originates there. History imported from another repository does not count.
+// Public repositories (not owned by the user) with a commit of the user's own (authored or co-authored) that originates
+// there. History imported from another repository does not count, and neither does a pull request or issue alone.
 // Private repositories are dropped as soon as they are seen: their names never reach the result, cache or logs.
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -65,24 +65,17 @@ module.exports = ({ gql, rest, login, cached, pace = 4000, sleep = (ms) => new P
     return ids;
   }
 
-  // Pull requests and issues the user opened, counted by repository (the search API stops at 1000 results).
+  // Repositories the user opened a pull request or issue in: one more place to look for commits (search stops at 1000).
   async function opened() {
-    const map = new Map();
+    const ids = [];
     for (let after = null, more = true; more;) {
       const s = (await gql(`query($q:String!,$a:String){ search(query:$q, type:ISSUE, first:100, after:$a){ pageInfo { hasNextPage endCursor } nodes {
-        ... on PullRequest { __typename createdAt repository { ${R} } }
-        ... on Issue { __typename createdAt repository { ${R} } } } } }`, { q: `author:${login} -user:${login} is:public sort:created-desc`, a: after })).search;
-      for (const n of s.nodes) {
-        const r = n.repository;
-        if (!r || r.isPrivate !== false || own(r.owner.login)) continue;
-        const e = map.get(r.id) || { prs: 0, issues: 0, lastAt: '' };
-        e[n.__typename === 'PullRequest' ? 'prs' : 'issues']++;
-        if (n.createdAt > e.lastAt) e.lastAt = n.createdAt;
-        map.set(r.id, e);
-      }
+        ... on PullRequest { repository { ${R} } }
+        ... on Issue { repository { ${R} } } } } }`, { q: `author:${login} -user:${login} is:public sort:created-desc`, a: after })).search;
+      for (const { repository: r } of s.nodes) if (r && r.isPrivate === false && !own(r.owner.login)) ids.push(r.id);
       more = s.pageInfo.hasNextPage; after = s.pageInfo.endCursor;
     }
-    return map;
+    return ids;
   }
 
   // Commits that only name the user in a Co-authored-by trailer (history(author:) and the contributors API skip them).
@@ -157,9 +150,9 @@ module.exports = ({ gql, rest, login, cached, pace = 4000, sleep = (ms) => new P
     const member = new Set(u.organizations.nodes.map((o) => o.id));
 
     const ids = await candidates(u.contributionsCollection.contributionYears);
-    const acts = await opened();
+    const open = await opened();
     const co = await coauthored();
-    for (const id of [...acts.keys(), ...co.keys()]) ids.add(id);
+    for (const id of [...open, ...co.keys()]) ids.add(id);
 
     const repos = [], all = [...ids];
     for (let i = 0; i < all.length; i += 20) {
@@ -191,7 +184,6 @@ module.exports = ({ gql, rest, login, cached, pace = 4000, sleep = (ms) => new P
 
     const items = [];
     for (const r of repos) {
-      const act = acts.get(r.id) || { prs: 0, issues: 0, lastAt: '' };
       let commits, dates;
       if (member.has(r.owner.id)) {
         const h = r.defaultBranchRef && r.defaultBranchRef.target.history, extra = co.get(r.id) || [];
@@ -202,15 +194,15 @@ module.exports = ({ gql, rest, login, cached, pace = 4000, sleep = (ms) => new P
         commits = list.length;
         dates = list.map((c) => c.committedDate);
       }
-      if (!commits && !act.prs && !act.issues) continue;
+      if (!commits) continue;
       const commitAt = dates.reduce((a, b) => (b > a ? b : a), '');
       items.push({
         repo: r.nameWithOwner, url: r.url, description: r.description || '', avatar: r.owner.avatarUrl, stars: r.stargazerCount,
         lang: r.primaryLanguage, isFork: r.isFork, isArchived: r.isArchived, isTemplate: r.isTemplate,
-        parent: r.parent && !r.parent.isPrivate ? r.parent.nameWithOwner : null, commits, prs: act.prs, issues: act.issues, lastCommitAt: commitAt, lastAt: commitAt > act.lastAt ? commitAt : act.lastAt,
+        parent: r.parent && !r.parent.isPrivate ? r.parent.nameWithOwner : null, commits, lastCommitAt: commitAt,
       });
     }
-    items.sort((a, b) => b.lastAt.localeCompare(a.lastAt) || b.commits - a.commits);
+    items.sort((a, b) => b.lastCommitAt.localeCompare(a.lastCommitAt) || b.commits - a.commits);
     return { items, generatedAt: new Date().toISOString() };
   }
 

@@ -134,7 +134,10 @@
     $$('#crumbs a').forEach((a) => out.push({ g: 'Accounts', t: a.getAttribute('title') || a.getAttribute('aria-label') || a.pathname, h: a.pathname === '/' ? 'Profile' : 'Organization', run: () => a.click() }));
     const gh = $('#link');
     if (gh && gh.href && !gh.href.endsWith('#')) out.push({ g: 'Links', t: 'Open on GitHub', h: gh.textContent.trim(), run: () => window.open(gh.href, '_blank', 'noopener') });
-    out.push({ g: 'Pages', t: 'Contributions', h: 'Other people’s repositories', run: () => { const a = document.createElement('a'); a.href = '/contribution'; document.body.append(a); a.click(); a.remove(); } });
+    const go = (href) => () => { const a = document.createElement('a'); a.href = href; document.body.append(a); a.click(); a.remove(); };
+    const hints = { contribution: 'Other people’s repositories', pr: 'Opened by Lapius7', issue: 'Opened by Lapius7' };
+    // The tab row on screen already offers these.
+    if (!ROUTES.viewOf(location.pathname)) Object.entries(ROUTES.views).forEach(([k, v]) => out.push({ g: 'Pages', t: v.name, h: hints[k], run: go(v.path) }));
     out.push({ g: 'Actions', t: 'Toggle theme', h: 'Light / dark', run: () => { const b = $('#theme'); b && b.click(); } });
     out.push({ g: 'Actions', t: 'Scroll to top', h: '', run: () => top.click() });
     $$('#rtabs a').forEach((a) => out.push({ g: 'Pages', t: a.firstChild.textContent.trim(), h: 'This repository', run: () => a.click() }));

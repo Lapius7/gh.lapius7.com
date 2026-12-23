@@ -4,7 +4,7 @@
   const PANE = '(?:overview|work|activity|repos|gists|sourcebin)';
   const kindOf = (p) => {
     if (p === '/' || new RegExp('^/' + PANE + '/?$').test(p)) return 'index';
-    if (/^\/contribution\/?$/.test(p)) return 'contrib';
+    if (ROUTES.viewOf(p)) return 'contrib';
     if (/^\/(?:(?:other-)?repos|org\/[^/]+\/repos)\/[^/]+/.test(p)) return 'repo';
     if (/^\/gists\/[0-9a-fA-F]+\/?$/.test(p)) return 'gist';
     if (/^\/(followers|following|stars)\/?$/.test(p)) return 'list';

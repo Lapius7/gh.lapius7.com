@@ -20,6 +20,7 @@ const PUBLIC = path.join(__dirname, 'public');
 const TTL = 5 * 60 * 1000;
 
 // Fork / archived / template marks shown beside repository names. A private fork source is never named.
+const ROUTES = require('./public/routes');
 const KIND = 'isFork isArchived isTemplate parent { nameWithOwner isPrivate }';
 const mark = (n) => ({ ...n, parent: n.parent && !n.parent.isPrivate ? n.parent.nameWithOwner : null });
 
@@ -339,9 +340,17 @@ const getGist = (id) => cached('gist:' + id, TTL, async () => {
 
 // ---- /contribution: public repositories by others with the user's commits ----
 const buildContrib = require('./contrib')({ gql, rest, login: GH_USER, cached });
-const getContrib = () => cached('contrib3', 6 * TTL, buildContrib);
+// A list cached before this rule may still hold repositories without commits, so it is applied on the way out too.
+const getContrib = () => cached('contrib3', 6 * TTL, buildContrib).then((v) => ({
+  ...v, items: v.items.filter((r) => r.commits).sort((a, b) => b.lastCommitAt.localeCompare(a.lastCommitAt) || b.commits - a.commits),
+}));
 const buildInvolved = require('./involve')({ gql, login: GH_USER, getContrib });
 const getInvolved = () => cached('involve2', 6 * TTL, buildInvolved);
+
+// ---- /push/pr, /push/issue: the user's own pull requests and issues ----
+const OWN_OWNERS = [GH_USER, 'ohatwikeeper']; // "own repositories" on those lists
+const buildAuthored = require('./authored')({ gql, login: GH_USER, own: OWN_OWNERS });
+const getAuthored = (kind) => cached('authored:' + kind, 2 * TTL, () => buildAuthored(kind));
 
 // ---- organizations ----
 let orgList = { v: [], me: null };
@@ -610,7 +619,13 @@ const sizeStat = (b) => (b < 1000 ? [String(b), 'SIZE', 'B'] : b < 1048576 ? [(b
 const ago = (iso) => { const d = (Date.now() - new Date(iso)) / 86400000; return d < 1 ? 'today' : d < 30 ? `${Math.floor(d)}d ago` : d < 365 ? `${Math.floor(d / 30)}mo ago` : `${(d / 365).toFixed(1)}y ago`; };
 const fmtSize = (b) => (b < 1024 ? `${b} B` : b < 1048576 ? `${(b / 1024).toFixed(1)} KB` : `${(b / 1048576).toFixed(1)} MB`);
 async function cardFor(p) {
-  if (p === '/contribution') {
+  const view = ROUTES.viewOf(p);
+  if (view && view !== 'contribution') {
+    const { items } = await getAuthored(view), count = (s) => fmtC(items.filter((i) => i.state === s).length);
+    const stats = view === 'pr' ? [[fmtC(items.length), 'OPENED'], [count('merged'), 'MERGED'], [count('open'), 'OPEN']] : [[fmtC(items.length), 'OPENED'], [count('open'), 'OPEN'], [count('closed'), 'CLOSED']];
+    return { top: GH_USER, title: ROUTES.views[view].name, desc: ROUTES.views[view].desc, stats, meta: [] };
+  }
+  if (view) {
     const { items } = await getContrib();
     return { top: GH_USER, title: 'Contributions', desc: items.slice(0, 3).map((r) => r.repo).join(', '), stats: [[fmtC(items.length), 'REPOS'], [fmtC(items.reduce((s, r) => s + r.commits, 0)), 'COMMITS']], meta: [] };
   }
@@ -758,10 +773,35 @@ http.createServer(async (req, res) => {
     }
     return;
   }
-  if (/^\/contribution\/?$/.test(url.pathname)) {
+  if (url.pathname === '/api/authored') {
+    const kind = url.searchParams.get('kind');
+    if (kind !== 'pr' && kind !== 'issue') { res.writeHead(400); return res.end(); }
+    try {
+      const [v, orgs] = await Promise.all([Promise.race([getAuthored(kind), sleep(20000).then(() => null)]), getOrgNames().catch(() => [])]);
+      if (!v) throw Object.assign(new Error(`${kind} list is still being built`), { status: 429 });
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=60, stale-while-revalidate=600' });
+      res.end(JSON.stringify({ ...v, orgs }));
+    } catch (e) {
+      console.error(e.message);
+      const wait = e.status === 429;
+      res.writeHead(wait ? 503 : 502, { 'Content-Type': 'application/json', ...(wait && { 'Retry-After': '30' }) });
+      res.end(JSON.stringify({ error: wait ? 'preparing' : 'upstream_error' }));
+    }
+    return;
+  }
+  if (url.pathname === ROUTES.push || url.pathname === ROUTES.push + '/') {
+    res.writeHead(302, { Location: ROUTES.views.pr.path + url.search, 'Cache-Control': 'no-cache' });
+    return res.end();
+  }
+  const viewKey = ROUTES.viewOf(url.pathname);
+  if (viewKey) {
+    const view = ROUTES.views[viewKey];
     return fs.readFile(path.join(PUBLIC, 'contribution.html'), (err, buf) => {
       res.writeHead(err ? 500 : 200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
-      res.end(err ? undefined : buf.toString().replace(/__OGIMG__/g, escHtml(`https://gh.lapius7.com/og/contribution.png?v=${OG_V}`)));
+      res.end(err ? undefined : withTitle(buf.toString(), view.name)
+        .replace(/__PATH_(\w+)__/g, (_, k) => escHtml(ROUTES.views[k].path))
+        .replace(/__DESC__/g, escHtml(view.desc))
+        .replace(/__OGIMG__/g, escHtml(`https://gh.lapius7.com/og${view.path}.png?v=${OG_V}`)));
     });
   }
   if (url.pathname === '/api/stats') {
@@ -977,7 +1017,7 @@ http.createServer(async (req, res) => {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function warm() {
   const y = new Date().getUTCFullYear();
-  const jobs = [...PERIODS.map((p) => () => getStats(p)), getContrib, ...Array.from({ length: 6 }, (_, i) => () => getYear(y - i)),
+  const jobs = [...PERIODS.map((p) => () => getStats(p)), () => getAuthored('pr'), () => getAuthored('issue'), getContrib, ...Array.from({ length: 6 }, (_, i) => () => getYear(y - i)),
     async () => { for (const o of await getOrgNames()) { await getOrg(o.login).catch((e) => console.error('warm org', e.message)); await sleep(500); } }];
   for (const j of jobs) { try { await j(); } catch (e) { console.error('warm:', e.message); } await sleep(500); }
 }

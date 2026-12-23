@@ -525,11 +525,16 @@ a.th-par:hover{text-decoration:underline}
 #gtabs{margin:14px 0 0}
 .gview .viewer{margin-top:12px}
 
-/* ---- /contribution ---- */
+/* ---- /contribution, /push/pr, /push/issue ---- */
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .ct{padding-bottom:8px}
-.ct-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 16px;margin-bottom:16px}
-.ct-head h1{font-size:20px;line-height:28px;font-weight:600;letter-spacing:-.01em}
-.ct-head span{color:var(--muted);font-size:12px;line-height:20px;font-variant-numeric:tabular-nums}
+.ct-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;min-height:28px;margin-bottom:14px}
+.ct-sum{color:var(--muted);font-size:12px;line-height:20px;font-variant-numeric:tabular-nums}
+.ct .seg button:focus-visible,.ct .more:focus-visible{outline:2px solid color-mix(in srgb,var(--text) 55%,transparent);outline-offset:1px}
+.au{display:flex;flex-wrap:wrap;align-items:center;gap:0 10px}
+.au-st{font-weight:500;color:#a371f7}.au-st.open{color:var(--up)}.au-st.pr.closed{color:var(--down)}
+.au-repo{min-width:0}
+.au time{margin-left:auto;font-variant-numeric:tabular-nums;white-space:nowrap}
 .ct .ir{outline-offset:-2px}
 .ct .ir:focus-visible{outline:2px solid color-mix(in srgb,var(--text) 55%,transparent)}
 .ct .ir:first-child{border-radius:12px 12px 0 0}.ct .ir:last-child{border-radius:0 0 12px 12px}
