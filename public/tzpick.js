@@ -63,14 +63,15 @@
     <span class="tzp-band" aria-hidden="true"></span>
     <span class="tzp-you" aria-hidden="true"></span>
     <span class="tzp-pin" aria-hidden="true"><i></i></span>
-    <span class="tzp-hover" aria-hidden="true"></span>
+    <span class="tzp-ring" aria-hidden="true"></span>
+    <span class="tzp-tip" aria-hidden="true"><i class="tzp-stem"></i><span class="tzp-tip-c"><span class="tzp-tip-n"><span class="tzp-ph"></span><b></b></span><small></small></span><span class="tzp-tip-t"><b></b><small></small></span></span>
   </div>
   <div class="tzp-search"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="m10.5 10.5 3.5 3.5"/></svg><input type="text" inputmode="search" enterkeyhint="go" placeholder="City or country  ·  都市・国名" aria-label="Search city or country" autocomplete="off" autocapitalize="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="tzp-list" aria-autocomplete="list"></div>
   <div class="tzp-list" id="tzp-list" role="listbox" aria-label="Cities"></div>
 </div>`;
   document.body.append(dlg);
   const q = (s) => dlg.querySelector(s);
-  const inner = q('.tzp-in'), map = q('.tzp-map'), canvas = q('canvas'), pin = q('.tzp-pin'), band = q('.tzp-band'), you = q('.tzp-you'), hover = q('.tzp-hover'), input = q('input'), list = q('.tzp-list');
+  const inner = q('.tzp-in'), map = q('.tzp-map'), canvas = q('canvas'), pin = q('.tzp-pin'), band = q('.tzp-band'), you = q('.tzp-you'), tip = q('.tzp-tip'), ring = q('.tzp-ring'), input = q('input'), list = q('.tzp-list');
   let shown = [], active = 0, unsub = null, opener = null, mapMinute = -1;
 
   const drawMap = () => {
@@ -95,6 +96,48 @@
     }
   };
   const place = (el, c) => { el.hidden = !c; if (c) { el.style.left = X(c.lon) * 100 + '%'; el.style.top = Y(c.lat) * 100 + '%'; } };
+  // The callout for the pointed city: it sits beside the dot, stays inside the map and glides between dots.
+  let tipCity = null, tipTimer = 0;
+  const fillTip = () => {
+    const c = tipCity, off = TZ.offsetAt(c.zone), name = TZ.phaseOf(TZ.hourAt(off)).name;
+    const ph = tip.querySelector('.tzp-ph');
+    if (ph.dataset.p !== name) { ph.dataset.p = name; ph.innerHTML = icon(name); }
+    tip.querySelector('.tzp-tip-n b').textContent = c.en;
+    tip.querySelector('.tzp-tip-c small').textContent = c.ce;
+    tip.querySelector('.tzp-tip-t b').textContent = hm(off);
+    const g = gap(off).replace(' from you', '').replace('Same as you', 'Same time');
+    tip.querySelector('.tzp-tip-t small').textContent = [dayWord(off), g].filter(Boolean).join(' · ');
+  };
+  const ringAt = (c) => {
+    ring.classList.toggle('on', !!c);
+    if (c) ring.style.transform = `translate(${Math.round(X(c.lon) * map.clientWidth)}px,${Math.round(Y(c.lat) * map.clientHeight)}px)`;
+  };
+  const placeTip = () => {
+    const w = map.clientWidth, h = map.clientHeight, x = Math.round(X(tipCity.lon) * w), y = Math.round(Y(tipCity.lat) * h);
+    const tw = tip.offsetWidth, th = tip.offsetHeight, lift = 14, edge = 6;
+    const left = Math.round(Math.min(w - tw - edge, Math.max(edge, x - tw / 2)));
+    // Above the dot when it fits, else below, else against whichever edge leaves the dot uncovered.
+    const below = y - lift - th < edge;
+    const top = below ? Math.min(h - th - edge, y + lift) : y - lift - th;
+    tip.classList.toggle('below', below);
+    tip.style.transform = `translate(${left}px,${top}px)`;
+    tip.style.setProperty('--sx', Math.min(tw - 10, Math.max(10, x - left)) + 'px');
+  };
+  const showTip = (c) => {
+    clearTimeout(tipTimer);
+    map.classList.add('hit');
+    if (c === tipCity && tip.classList.contains('on')) return;
+    const glide = tip.classList.contains('on');
+    tip.classList.toggle('glide', glide); ring.classList.toggle('glide', glide);
+    tipCity = c; fillTip(); placeTip(); ringAt(c);
+    tip.classList.add('on');
+  };
+  // A short hold keeps the gaps between dots from blinking the callout.
+  const hideTip = (wait = 120) => {
+    clearTimeout(tipTimer);
+    map.classList.remove('hit');
+    tipTimer = setTimeout(() => { tip.classList.remove('on'); ring.classList.remove('on'); tipCity = null; }, wait);
+  };
   const marks = () => {
     const c = selected();
     place(pin, c); place(you, home && c !== home ? home : null);
@@ -152,10 +195,11 @@
     list.querySelectorAll('.tzp-row').forEach((el) => el.setAttribute('aria-selected', +el.dataset.i === active));
     input.setAttribute('aria-activedescendant', shown.length ? 'tzp-o' + active : '');
     const el = list.querySelector('#tzp-o' + active);
-    if (el && scroll) el.scrollIntoView({ block: scroll });
+    if (el && scroll) { el.scrollIntoView({ block: scroll }); clearTimeout(tipTimer); tip.classList.remove('on'); tipCity = null; ring.classList.add('glide'); ringAt(shown[active]); }
   };
   const refresh = () => {
     shown = search(input.value);
+    if (!tip.classList.contains('on')) ring.classList.remove('on');
     const at = input.value ? 0 : shown.indexOf(selected());
     active = Math.max(0, at);
     list.scrollTop = 0; rows();
@@ -174,29 +218,33 @@
     header();
     if (TZ.pick !== marked) { marked = TZ.pick; marks(); }
     const minute = Math.floor(TZ.now() / 60000);
-    if (minute !== mapMinute) { mapMinute = minute; drawMap(); times(); }
+    if (minute !== mapMinute) { mapMinute = minute; drawMap(); times(); if (tipCity) fillTip(); }
   };
 
   const nearest = (e) => {
     const b = map.getBoundingClientRect(), px = e.clientX - b.left, py = e.clientY - b.top;
     let best = null, d = e.pointerType === 'touch' ? 24 : 14;
     for (const c of cities) {
-      const n = Math.hypot(X(c.lon) * b.width - px, Y(c.lat) * b.height - py) - (FEATURED.includes(c.en) ? 3 : 0);
+      // The city already pointed at holds on a little, so the callout doesn't flip between neighbours.
+      const n = Math.hypot(X(c.lon) * b.width - px, Y(c.lat) * b.height - py) - (FEATURED.includes(c.en) ? 3 : 0) - (c === tipCity ? 3 : 0);
       if (n < d) { d = n; best = c; }
     }
     return best;
   };
   map.addEventListener('pointermove', (e) => {
-    const c = e.pointerType === 'touch' ? null : nearest(e);
-    map.classList.toggle('hit', !!c); hover.classList.toggle('on', !!c);
-    if (!c) return;
-    hover.textContent = c.en + '  ' + hm(TZ.offsetAt(c.zone));
-    hover.style.left = Math.min(1 - 70 / map.clientWidth, Math.max(70 / map.clientWidth, X(c.lon))) * 100 + '%';
-    hover.style.top = Y(c.lat) * 100 + '%';
-    hover.classList.toggle('below', Y(c.lat) < 0.2);
+    if (e.pointerType === 'touch') return;
+    const c = nearest(e);
+    if (c) showTip(c); else if (tipCity) hideTip();
   });
-  map.addEventListener('pointerleave', () => hover.classList.remove('on'));
-  map.addEventListener('click', (e) => { const c = nearest(e); if (c) { choose(c); if (input.value) input.value = ''; refresh(); } });
+  map.addEventListener('pointerleave', (e) => { if (e.pointerType !== 'touch') hideTip(); });
+  map.addEventListener('pointercancel', () => hideTip(0));
+  map.addEventListener('click', (e) => {
+    const c = nearest(e);
+    if (!c) return;
+    choose(c); if (input.value) input.value = ''; refresh();
+    // A finger covers the dot and there is no hover, so a tap names what it picked for a moment.
+    if (e.pointerType === 'touch') { showTip(c); hideTip(2200); }
+  });
   input.addEventListener('input', refresh);
   list.addEventListener('click', (e) => { const el = e.target.closest('.tzp-row'); if (el) { show(+el.dataset.i); choose(shown[active]); } });
   list.addEventListener('pointermove', (e) => { const el = e.target.closest('.tzp-row'); if (el && +el.dataset.i !== active) show(+el.dataset.i); });
@@ -225,6 +273,7 @@
   dlg.addEventListener('cancel', (e) => { e.preventDefault(); close(); });
   dlg.addEventListener('close', () => {
     dlg.classList.remove('out');
+    clearTimeout(tipTimer); tip.classList.remove('on'); ring.classList.remove('on'); tipCity = null;
     if (unsub) unsub(); unsub = null;
     if (opener) { opener.setAttribute('aria-expanded', 'false'); opener.focus({ preventScroll: true }); }
   });
