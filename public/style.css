@@ -551,7 +551,7 @@ a.th-par:hover{text-decoration:underline}
 .tzp-time{display:flex;align-items:baseline;gap:10px;font-variant-numeric:tabular-nums}
 .tzp-time b{font-size:40px;line-height:46px;font-weight:600;letter-spacing:-.02em}
 .tzp-time i{white-space:nowrap;font-style:normal;font-size:13px;line-height:20px;color:var(--muted)}
-.tzp-meta{font-size:12px;line-height:18px;color:var(--muted);white-space:pre-wrap;font-variant-numeric:tabular-nums}
+.tzp-meta{font-size:12px;line-height:18px;color:var(--muted);white-space:pre;font-variant-numeric:tabular-nums}
 .tzp-acts{display:flex;align-items:center;gap:6px;flex:none}
 .tzp-acts button{display:inline-flex;align-items:center;justify-content:center;height:30px;border:1px solid color-mix(in srgb,var(--text) 14%,transparent);border-radius:999px;background:color-mix(in srgb,var(--text) 5%,transparent);color:var(--text);font:inherit;font-size:12px;line-height:16px;cursor:pointer;transition:background-color .15s,opacity .15s,scale .15s}
 .tzp-home{padding:0 12px;white-space:nowrap}
@@ -565,7 +565,7 @@ a.th-par:hover{text-decoration:underline}
 .tzp-map.hit{cursor:pointer}
 .tzp-map canvas{position:absolute;inset:0;width:100%;height:100%}
 .tzp-band,.tzp-pin,.tzp-you,.tzp-hover{position:absolute;pointer-events:none}
-.tzp-band{top:0;bottom:0;width:4.1667%;translate:-50% 0;background:color-mix(in srgb,var(--text) 9%,transparent);box-shadow:inset 1px 0 color-mix(in srgb,var(--text) 22%,transparent),inset -1px 0 color-mix(in srgb,var(--text) 22%,transparent);transition:left .9s cubic-bezier(.3,0,.1,1)}
+.tzp-band{top:0;bottom:0;width:9%;translate:-50% 0;background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--text) 13%,transparent) 50%,transparent);transition:left .9s cubic-bezier(.3,0,.1,1)}
 .tzp-pin{width:0;height:0;transition:left .9s cubic-bezier(.3,0,.1,1),top .9s cubic-bezier(.3,0,.1,1)}
 .tzp-pin i,.tzp-pin::after{content:"";position:absolute;left:-6px;top:-6px;width:12px;height:12px;border-radius:50%}
 .tzp-pin i{background:var(--text);border:3px solid var(--bg);box-shadow:0 0 0 1.5px var(--text),0 0 14px 3px color-mix(in srgb,var(--text) 45%,transparent)}

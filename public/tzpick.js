@@ -25,9 +25,14 @@
   const home = cityOf(TZ.local);
   const selected = () => (TZ.pick ? cityOf(TZ.pick.z, TZ.pick.n) || cityOf(TZ.pick.z) : home);
   const bits = atob(M.bits);
-  const isLand = (c, r) => (bits.charCodeAt((r * M.cols + c) >> 3) >> ((r * M.cols + c) & 7)) & 1;
+  // The 110m land mask has no small islands and misses some coasts, so the cell under every city is lit too:
+  // the pin of any city then sits on a dot.
+  const cell = (lat, lon) => Math.floor((M.top - lat) / M.step) * M.cols + (Math.floor((lon + 180) / M.step) % M.cols);
+  const lit = new Set(cities.map((c) => cell(c.lat, c.lon)));
+  const isLand = (c, r) => lit.has(r * M.cols + c) || (bits.charCodeAt((r * M.cols + c) >> 3) >> ((r * M.cols + c) & 7)) & 1;
   const X = (lon) => (lon + 180) / 360;
-  const Y = (lat) => Math.min(1, Math.max(0, (M.top - lat) / (M.rows * M.step)));
+  // Antarctic stations lie south of the map; their marks stop just inside its edge.
+  const Y = (lat) => Math.min(0.96, Math.max(0.04, (M.top - lat) / (M.rows * M.step)));
   const esc2 = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const hm = (off) => new Date(TZ.now() + off * 60000).toISOString().slice(11, 16);
   const dayNo = (off) => Math.floor((TZ.now() + off * 60000) / 864e5);
@@ -93,8 +98,10 @@
   const marks = () => {
     const c = selected();
     place(pin, c); place(you, home && c !== home ? home : null);
-    // The strip is one hour of longitude centred on the zone's standard meridian, so it slides with the UTC offset.
-    band.style.left = X(((TZ.target() / 4 + 540) % 360) - 180) * 100 + '%';
+    // The glow marks the city's own longitude. A strip on the zone's standard meridian would sit beside places
+    // whose clocks run far from the sun (Anchorage is 15° west of UTC−9); the offset is written out above.
+    band.hidden = !c;
+    if (c) band.style.left = X(c.lon) * 100 + '%';
   };
   const header = () => {
     const c = selected(), p = TZ.pick, off = TZ.shown(), ph = TZ.phaseOf(TZ.hourAt(off));
@@ -161,8 +168,11 @@
     list.querySelectorAll('.tzp-row').forEach((el) => el.toggleAttribute('data-picked', isPicked(shown[+el.dataset.i])));
     marks();
   };
+  // Also follows a choice made in another tab.
+  let marked = null;
   const onClock = () => {
     header();
+    if (TZ.pick !== marked) { marked = TZ.pick; marks(); }
     const minute = Math.floor(TZ.now() / 60000);
     if (minute !== mapMinute) { mapMinute = minute; drawMap(); times(); }
   };
