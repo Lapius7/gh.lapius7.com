@@ -54,6 +54,26 @@
     document.fonts && document.fonts.ready.then(upd);
     upd();
   });
+  // ---- segmented controls: a glass thumb that slides to the pressed button and lifts while it travels ----
+  const placeThumb = (seg) => {
+    const on = $('button[aria-pressed="true"]', seg), thumb = seg._thumb;
+    if (!on || !on.offsetWidth) return;
+    const to = `translateX(${on.offsetLeft}px)`;
+    if (thumb._ready && !reduce && thumb.style.transform !== to) thumb.animate([{ scale: '1' }, { scale: '1.08 1.16', offset: .4 }, { scale: '1' }], { duration: 420, easing: 'ease-out' });
+    thumb.style.width = on.offsetWidth + 'px';
+    thumb.style.transform = to;
+    if (!thumb._ready) requestAnimationFrame(() => requestAnimationFrame(() => { thumb._ready = 1; seg.classList.add('ready'); }));
+  };
+  const setupSegs = () => $$('.seg:not(.fx-seg)').forEach((seg) => {
+    seg.classList.add('fx-seg');
+    const thumb = document.createElement('i'); thumb.className = 'thumb'; thumb.setAttribute('aria-hidden', 'true');
+    seg._thumb = thumb; seg.prepend(thumb);
+    const upd = () => placeThumb(seg);
+    new ResizeObserver(upd).observe(seg);
+    new MutationObserver(upd).observe(seg, { attributes: true, attributeFilter: ['aria-pressed'], subtree: true });
+    document.fonts && document.fonts.ready.then(upd);
+    upd();
+  });
   const nav = () => document.body.classList.add('fx-nav');
   document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('.ptabs a')) nav(); }, true);
   addEventListener('popstate', nav);
@@ -100,6 +120,7 @@
   const watch = (el, k) => { if (seen.has(el)) return; seen.add(el); el._fx = k; if (k === 'rv') el.classList.add('rv'); io.observe(el); };
   const scan = () => {
     setupBars();
+    setupSegs();
     if (reduce) return;
     $$(REVEAL).forEach((el) => watch(el, 'rv'));
     $$('.bars,.stack').forEach((el) => {
