@@ -106,7 +106,9 @@ function streaks(days, today) {
 // GitHub's failures keep their status so the reader can be told why; a rate limit always reads as 429.
 function ghError(r, what) {
   const limited = r.status === 429 || (r.status === 403 && (r.headers.get('x-ratelimit-remaining') === '0' || r.headers.has('retry-after')));
-  return Object.assign(new Error(what), { status: limited ? 429 : r.status });
+  const after = +r.headers.get('retry-after'), reset = +r.headers.get('x-ratelimit-reset');
+  const retryAt = !limited ? undefined : after ? Date.now() + after * 1000 : reset ? reset * 1000 : undefined;
+  return Object.assign(new Error(what), { status: limited ? 429 : r.status, retryAt });
 }
 function apiFail(res, e) {
   const status = e.status === 429 || e.status === 404 ? e.status : 502;
@@ -115,17 +117,19 @@ function apiFail(res, e) {
   res.end(JSON.stringify({ error: { 429: 'rate_limited', 404: 'not_found', 502: 'upstream_error' }[status] }));
 }
 
-async function gql(query, variables, tries = 3) {
-  try { return await gql1(query, variables); }
-  catch (e) { if (tries <= 1) throw e; await new Promise((r) => setTimeout(r, 600)); return gql(query, variables, tries - 1); }
+// partial: ids that are gone or out of reach come back as null instead of failing the whole query.
+async function gql(query, variables, opt = {}, tries = 3) {
+  try { return await gql1(query, variables, opt); }
+  catch (e) { if (tries <= 1 || e.status === 429) throw e; await new Promise((r) => setTimeout(r, 600)); return gql(query, variables, opt, tries - 1); }
 }
-async function gql1(query, variables) {
+async function gql1(query, variables, { partial } = {}) {
   const r = await fetch('https://api.github.com/graphql', {
     method: 'POST',
     headers: { Authorization: `bearer ${GH_TOKEN}`, 'Content-Type': 'application/json', 'User-Agent': 'gh.lapius7.com' },
     body: JSON.stringify({ query, variables }),
   });
   const j = await r.json();
+  if (partial && r.ok && j.data && (j.errors || []).every((x) => x.type === 'NOT_FOUND' || x.type === 'FORBIDDEN')) return j.data;
   if (!r.ok || j.errors) {
     const e = ghError(r, JSON.stringify(j.errors || j).slice(0, 300));
     if ((j.errors || []).some((x) => x.type === 'RATE_LIMITED')) e.status = 429;
@@ -314,12 +318,20 @@ async function buildBins() {
 }
 const getBins = () => cached('bins', TTL, buildBins);
 
+// One gist, only when it is public and the user's own; for any other one just the fact that it is not shown is kept.
+const getGist = (id) => cached('gist:' + id, TTL, async () => {
+  const g = await rest('/gists/' + id);
+  if (!g.public || (g.owner?.login || '').toLowerCase() !== GH_USER.toLowerCase()) return { missing: true };
+  const files = Object.values(g.files).slice(0, 20).map((f) => ({ name: f.filename, content: (f.content || '').slice(0, 200000), truncated: !!f.truncated || (f.content || '').length > 200000 }));
+  return { id, description: g.description || '', url: g.html_url, updated: g.updated_at, files };
+});
+
 
 // ---- /contribution: public repositories by others with the user's commits ----
-const buildContrib = require('./contrib')({ gql, rest, login: GH_USER });
-const getContrib = () => cached('contrib', 6 * TTL, buildContrib);
+const buildContrib = require('./contrib')({ gql, rest, login: GH_USER, cached });
+const getContrib = () => cached('contrib2', 6 * TTL, buildContrib);
 const buildInvolved = require('./involve')({ gql, login: GH_USER, getContrib });
-const getInvolved = () => cached('involve', 6 * TTL, buildInvolved);
+const getInvolved = () => cached('involve2', 6 * TTL, buildInvolved);
 
 // ---- organizations ----
 let orgList = { v: [], me: null };
@@ -889,15 +901,14 @@ http.createServer(async (req, res) => {
     } catch (e) { console.error(e.message); res.writeHead(502, { 'Content-Type': 'application/json' }); return res.end('{"error":"upstream_error"}'); }
   }
   if (url.pathname === '/api/gist') {
-    const id = url.searchParams.get('id') || '';
-    if (!/^[0-9a-f]{20,40}$/i.test(id)) { res.writeHead(400); return res.end(); }
+    const id = (url.searchParams.get('id') || '').toLowerCase();
+    if (!/^[0-9a-f]{20,40}$/.test(id)) { res.writeHead(400); return res.end(); }
     try {
-      const g = await rest('/gists/' + id);
-      if (!g.public || (g.owner?.login || '').toLowerCase() !== GH_USER.toLowerCase()) { res.writeHead(404); return res.end(); }
-      const files = Object.values(g.files).slice(0, 20).map((f) => ({ name: f.filename, content: (f.content || '').slice(0, 200000), truncated: !!f.truncated || (f.content || '').length > 200000 }));
+      const g = await getGist(id);
+      if (g.missing) { res.writeHead(404); return res.end(); }
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=60, stale-while-revalidate=600' });
-      return res.end(JSON.stringify({ id, description: g.description || '', url: g.html_url, updated: g.updated_at, files }));
-    } catch (e) { res.writeHead(404); return res.end(); }
+      return res.end(JSON.stringify(g));
+    } catch (e) { return apiFail(res, e); }
   }
   const og = url.pathname.match(/^\/gist\/([0-9a-fA-F]{20,40})\/?$/);
   if (og) { res.writeHead(301, { Location: '/gists/' + og[1] }); return res.end(); }

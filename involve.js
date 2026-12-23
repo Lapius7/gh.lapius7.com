@@ -8,7 +8,7 @@ module.exports = ({ gql, login, getContrib }) => {
     const at = (full) => (map[full.toLowerCase()] ||= { repo: full });
     const pub = (r) => r && r.isPrivate === false && !own(r.nameWithOwner.split('/')[0]);
 
-    for (const r of (await getContrib()).items) at(r.repo).commits = r.commits;
+    for (const r of (await getContrib()).items) { const e = at(r.repo); if (r.commits) e.commits = r.commits; }
 
     // Pull requests and issues: authored first, then the ones only reviewed or commented on (search stops at 1000).
     const search = async (q, each) => {

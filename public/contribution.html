@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Contributions · GitHub</title>
-<meta name="description" content="Public repositories by others that Lapius7 has committed to">
+<meta name="description" content="Public repositories by others that Lapius7 has contributed to">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Lapius7 · GitHub">
 <meta property="og:title" content="Contributions · GitHub">
@@ -39,7 +39,13 @@
 const n = (v) => Number(v || 0).toLocaleString('en-US');
 const plural = (v, one, many) => `${n(v)} ${v === 1 ? one : many}`;
 let orgs = [];
-const row = (r) => `<a class="ir" ${repoAttr(r.url, orgs)}><img class="lav ct-av" src="${esc(r.avatar)}" alt="" width="36" height="36" loading="lazy"><div class="ib"><div class="it">${esc(r.repo)}</div>${r.description ? `<div class="is">${esc(r.description)}</div>` : ''}<div class="ct-meta">${r.lang ? `<span><i class="dot" style="background:${esc(r.lang.color || '#888')}"></i>${esc(r.lang.name)}</span>` : ''}${r.stars ? `<span>★ ${n(r.stars)}</span>` : ''}<span>Last commit ${esc(ago(r.lastAt))}</span></div></div><div class="ct-n"><b>${n(r.commits)}</b><span>${r.commits === 1 ? 'commit' : 'commits'}</span></div></a>`;
+// The figure on the right: commits, or the pull requests and issues where there is no commit of the user's own.
+const tally = (r) => {
+  if (r.commits) return `<b>${n(r.commits)}</b><span>${r.commits === 1 ? 'commit' : 'commits'}</span>`;
+  const [main, ...more] = [[r.prs, 'PR', 'PRs'], [r.issues, 'issue', 'issues']].filter((x) => x[0]);
+  return `<b>${n(main[0])}</b><span>${main[0] === 1 ? main[1] : main[2]}</span>${more.map((x) => `<span>${plural(...x)}</span>`).join('')}`;
+};
+const row = (r) => `<a class="ir" ${repoAttr(r.url, orgs)}><img class="lav ct-av" src="${esc(r.avatar)}" alt="" width="36" height="36" loading="lazy"><div class="ib"><div class="it">${esc(r.repo)}</div>${r.description ? `<div class="is">${esc(r.description)}</div>` : ''}<div class="ct-meta">${r.lang ? `<span><i class="dot" style="background:${esc(r.lang.color || '#888')}"></i>${esc(r.lang.name)}</span>` : ''}${r.stars ? `<span>★ ${n(r.stars)}</span>` : ''}<span>Last ${r.commits ? 'commit' : 'activity'} ${esc(ago(r.commits ? r.lastCommitAt : r.lastAt))}</span></div></div><div class="ct-n">${tally(r)}</div></a>`;
 const load = async () => {
   document.body.classList.add('loading');
   $('ctstate').innerHTML = '';
